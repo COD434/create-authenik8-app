@@ -298,4 +298,25 @@ describe("Market intelligence dialog", () => {
     expect(prompt).toContain("Vendor site");
     expect(prompt).toContain("82/100");
   });
+
+  it("switches between Business and Builder workspace modes", () => {
+    scriptFn("openIntelligence")(document.getElementById("intelligence-btn"));
+    const body = document.getElementById("intelligence-body") as HTMLElement;
+    const business = document.getElementById("intelligence-business") as HTMLElement;
+    const businessBtn = document.getElementById("intelligence-mode-business") as HTMLButtonElement;
+    const builderBtn = document.getElementById("intelligence-mode-builder") as HTMLButtonElement;
+
+    expect(body.dataset.mode).toBe("builder");
+    expect(business.hidden).toBe(true);
+    expect(builderBtn.getAttribute("aria-checked")).toBe("true");
+
+    businessBtn.click();
+    expect(body.dataset.mode).toBe("business");
+    expect(business.hidden).toBe(false);
+    expect(businessBtn.getAttribute("aria-checked")).toBe("true");
+
+    builderBtn.click();
+    expect(body.dataset.mode).toBe("builder");
+    expect(business.hidden).toBe(true);
+  });
 });

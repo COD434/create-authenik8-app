@@ -21,10 +21,33 @@ const intelligenceSummaryRefresh = document.getElementById("intelligence-summary
 const intelligenceRecipeToggle = document.getElementById("intelligence-recipe-toggle");
 const intelligenceRecipeForm = document.getElementById("intelligence-recipe-form");
 const intelligenceRecipes = document.getElementById("intelligence-recipes");
+const intelligenceBody = document.getElementById("intelligence-body");
+const intelligenceModeBusiness = document.getElementById("intelligence-mode-business");
+const intelligenceModeBuilder = document.getElementById("intelligence-mode-builder");
+const intelligenceBusiness = document.getElementById("intelligence-business");
+const intelligenceProblemInput = document.getElementById("intelligence-problem-input");
+const intelligenceProblemResearch = document.getElementById("intelligence-problem-research");
+const intelligenceProblemBuild = document.getElementById("intelligence-problem-build");
 
 let intelligenceProviders = [];
 let intelligenceSelectedId = null;
 let intelligenceCategoryCount = -1;
+let intelligenceMode = "builder";
+
+function setIntelligenceMode(mode) {
+  intelligenceMode = mode === "business" ? "business" : "builder";
+  const business = intelligenceMode === "business";
+  if (intelligenceBody) intelligenceBody.dataset.mode = intelligenceMode;
+  if (intelligenceBusiness) intelligenceBusiness.hidden = !business;
+  if (intelligenceModeBusiness) {
+    intelligenceModeBusiness.classList.toggle("is-active", business);
+    intelligenceModeBusiness.setAttribute("aria-checked", String(business));
+  }
+  if (intelligenceModeBuilder) {
+    intelligenceModeBuilder.classList.toggle("is-active", !business);
+    intelligenceModeBuilder.setAttribute("aria-checked", String(!business));
+  }
+}
 
 function intelligenceLabel(value) {
   return value
@@ -730,6 +753,30 @@ async function captureIntelligenceRecipe(event) {
     setIntelligenceStatus(error.message, "error");
   }
 }
+
+function prefillComposerFromProblem(mode) {
+  const problem = intelligenceProblemInput ? intelligenceProblemInput.value.trim() : "";
+  if (problem === "") {
+    setIntelligenceStatus("Describe the business problem first.", "error");
+    return;
+  }
+  const isBuild = mode === "build";
+  const prompt = isBuild
+    ? `Build an automation for this business problem:\n\n${problem}\n\nRequirements:\n- Use evidence from captured market intelligence when relevant.\n- Clearly label assumptions and unverified claims.\n- Identify required integrations, credentials, and deployment requirements before implementation.\n- Do not take destructive or financial actions without explicit user authorization.`
+    : `Research this business problem using captured market intelligence and evidence-first reasoning:\n\n${problem}\n\nRequirements:\n- Distinguish observed facts, calculated signals, AI interpretation, and unverified claims.\n- Do not fabricate marketplace data or demand.\n- Recommend whether to use an existing automation, customise one, or build new.`;
+  closeIntelligence();
+  promptEl.value = prompt;
+  promptEl.style.height = "auto";
+  promptEl.style.height = `${Math.min(promptEl.scrollHeight, 180)}px`;
+  promptEl.focus();
+  promptEl.setSelectionRange(promptEl.value.length, promptEl.value.length);
+  if (typeof saveDraft === "function") saveDraft();
+}
+
+if (intelligenceModeBusiness) intelligenceModeBusiness.addEventListener("click", () => setIntelligenceMode("business"));
+if (intelligenceModeBuilder) intelligenceModeBuilder.addEventListener("click", () => setIntelligenceMode("builder"));
+if (intelligenceProblemResearch) intelligenceProblemResearch.addEventListener("click", () => prefillComposerFromProblem("research"));
+if (intelligenceProblemBuild) intelligenceProblemBuild.addEventListener("click", () => prefillComposerFromProblem("build"));
 
 intelligenceBtn.addEventListener("click", () => openIntelligence(intelligenceBtn));
 intelligenceClose.addEventListener("click", closeIntelligence);

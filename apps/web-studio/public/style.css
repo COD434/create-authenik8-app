@@ -4207,6 +4207,47 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .intelligence-stat-value { color: var(--text-1); font-size: 16px; font-weight: 650; }
 .intelligence-stat-label { color: var(--text-3); font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
 .intelligence-summary-line { margin: 0; color: var(--text-2); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.intelligence-mode-switch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  width: fit-content;
+}
+.intelligence-mode-btn {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.intelligence-mode-btn.is-active {
+  background: var(--elevated);
+  border-color: var(--border);
+  color: var(--text-1);
+}
+.intelligence-mode-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+.intelligence-business {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+.intelligence-business[hidden] { display: none; }
+.intelligence-body[data-mode="business"] .intelligence-builder-only { display: none; }
+
 .intelligence-toolbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 210px) auto;

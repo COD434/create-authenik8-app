@@ -583,8 +583,22 @@
         </button>
       </header>
 
-      <div class="modal-body intelligence-body">
-        <p class="intelligence-note">Studio does not scrape. Type in what you read and name the source; every record keeps it. Stored locally in <code>.authenik8/market-intelligence.db</code>.</p>
+      <div class="modal-body intelligence-body" id="intelligence-body" data-mode="builder">
+        <div class="intelligence-mode-switch" role="radiogroup" aria-label="Workspace mode">
+          <button id="intelligence-mode-business" class="intelligence-mode-btn" type="button" role="radio" aria-checked="false">Business</button>
+          <button id="intelligence-mode-builder" class="intelligence-mode-btn is-active" type="button" role="radio" aria-checked="true">Builder</button>
+        </div>
+        <p class="intelligence-note">Two experiences, one workspace. Business mode focuses on finding and using automations; Builder mode focuses on research, evidence, and building. Studio does not scrape. Every record keeps its source. Stored locally in <code>.authenik8/market-intelligence.db</code>.</p>
+
+        <section id="intelligence-business" class="intelligence-business" aria-label="Business workspace" hidden>
+          <h3 class="intelligence-section-title">Describe the business problem</h3>
+          <p class="intelligence-note">Tell Studio what you need. It will prefill a research/build prompt with evidence-first instructions. No unverified demand claims.</p>
+          <label class="field" for="intelligence-problem-input"><span class="field-label">Problem or goal</span><textarea id="intelligence-problem-input" rows="3" maxlength="4000" placeholder="e.g. We need an automation that qualifies inbound leads from email and creates CRM tasks..."></textarea></label>
+          <div class="modal-actions">
+            <button id="intelligence-problem-research" class="btn-secondary" type="button">Research in Studio</button>
+            <button id="intelligence-problem-build" class="btn-primary" type="button">Build in Studio</button>
+          </div>
+        </section>
 
         <section id="intelligence-summary" class="intelligence-summary" aria-label="Workspace summary">
           <div class="intelligence-summary-head">
@@ -594,7 +608,7 @@
           <div id="intelligence-summary-body" class="intelligence-summary-body"></div>
         </section>
 
-        <div class="intelligence-toolbar">
+        <div class="intelligence-toolbar intelligence-builder-only">
           <label class="field" for="intelligence-search">
             <span class="field-label">Search</span>
             <input id="intelligence-search" type="search" maxlength="120" placeholder="Filter by name" />
@@ -642,7 +656,7 @@
 
         <p id="intelligence-status" class="key-status intelligence-status" role="status" hidden></p>
 
-        <div class="intelligence-layout">
+        <div class="intelligence-layout intelligence-builder-only">
           <div id="intelligence-list" class="intelligence-list" role="group" aria-label="Captured providers"></div>
           <div class="intelligence-detail-column">
             <div id="intelligence-detail" class="intelligence-detail" aria-live="polite"></div>
