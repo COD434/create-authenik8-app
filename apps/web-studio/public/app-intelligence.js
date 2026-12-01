@@ -203,6 +203,37 @@ function buildStudioPromptFromProvider(provider) {
   return lines.join("\n");
 }
 
+function buildImplementationPlanPrompt(provider) {
+  const lines = [
+    `Implementation plan brief: ${provider.name}`,
+    "",
+    `Category: ${intelligenceLabel(String(provider.category))}`,
+  ];
+  if (provider.opportunityClassification) lines.push(`Classification: ${provider.opportunityClassification} (evidence-labeled, not a guarantee)`);
+  if (provider.opportunityScore !== null) lines.push(`Opportunity score: ${provider.opportunityScore}/100`);
+  lines.push(`Source: ${provider.source.name}${provider.source.url ? ` (${provider.source.url})` : ""}`);
+  if (Array.isArray(provider.opportunityFactors) && provider.opportunityFactors.length > 0) {
+    lines.push("", "Evidence factors:");
+    for (const factor of provider.opportunityFactors.slice(0, 8)) {
+      lines.push(`- [${factor.kind}] ${factor.label}: ${factor.value ?? "n/a"}${factor.unit ? ` ${factor.unit}` : ""}`);
+    }
+  }
+  lines.push(
+    "",
+    "Create a staged implementation plan. Include:",
+    "1) Problem statement and target user",
+    "2) MVP scope and non-goals",
+    "3) Required integrations, credentials, and env vars (names only)",
+    "4) Authenik8 components/APIs to use",
+    "5) Test plan and validation signals",
+    "6) Security/permissions and explicit-user-authorization boundaries",
+    "7) Deployment/export preparation (no remote execution without approval)",
+    "",
+    "Label assumptions, AI interpretations, and unverified claims clearly.",
+  );
+  return lines.join("\n");
+}
+
 async function exportIntelligenceHandoff(providerId, providerName) {
   try {
     const body = await intelligenceRequest(`/api/intelligence/providers/${encodeURIComponent(providerId)}/handoff`);
@@ -247,13 +278,27 @@ function renderIntelligenceRecordHead(provider) {
   buildBtn.textContent = "Build in Studio";
   buildBtn.title = "Prefill the Studio composer with sourced context from this record";
   buildBtn.addEventListener("click", () => prefillStudioFromProvider(provider));
+  const planBtn = document.createElement("button");
+  planBtn.type = "button";
+  planBtn.className = "btn-secondary intelligence-build-btn";
+  planBtn.textContent = "Plan in Studio";
+  planBtn.title = "Prefill a staged implementation plan with evidence labels and security boundaries";
+  planBtn.addEventListener("click", () => {
+    closeIntelligence();
+    promptEl.value = buildImplementationPlanPrompt(provider);
+    promptEl.style.height = "auto";
+    promptEl.style.height = `${Math.min(promptEl.scrollHeight, 180)}px`;
+    promptEl.focus();
+    promptEl.setSelectionRange(promptEl.value.length, promptEl.value.length);
+    if (typeof saveDraft === "function") saveDraft();
+  });
   const handoffBtn = document.createElement("button");
   handoffBtn.type = "button";
   handoffBtn.className = "btn-secondary intelligence-build-btn";
   handoffBtn.textContent = "Export handoff";
   handoffBtn.title = "Download a reviewed handoff package for an external runner (no remote execution, no secrets)";
   handoffBtn.addEventListener("click", () => { void exportIntelligenceHandoff(provider.id, provider.name); });
-  actions.append(buildBtn, handoffBtn);
+  actions.append(buildBtn, planBtn, handoffBtn);
   intelligenceDetail.appendChild(actions);
   if (provider.description) intelligenceDetail.appendChild(intelligenceElement("p", "intelligence-desc", provider.description));
   if (provider.website) {
@@ -329,6 +374,8 @@ function renderIntelligenceOpportunity(provider) {
   else intelligenceDetail.appendChild(intelligenceElement("p", "intelligence-empty", "Not scored yet. Record an opportunity observation or assessment with a source."));
 
   renderOpportunityFactors(provider.opportunityFactors);
+
+  intelligenceDetail.appendChild(intelligenceElement("p", "intelligence-source-line", "Evidence kinds: observed, calculated, AI interpretation, unverified. Unverified claims are not confirmed demand."));
 
   const actions = document.createElement("div");
   actions.className = "intelligence-actions";
