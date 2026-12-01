@@ -140,6 +140,12 @@ async function handleSources(ctx: RouteContext): Promise<void> {
   sendJson(ctx.res, 200, { sources });
 }
 
+async function handleSummary(ctx: RouteContext): Promise<void> {
+  if (ctx.req.method !== "GET") { methodNotAllowed(ctx); return; }
+  const summary = await withIntelligenceStore(ctx.deps.sandboxRoot, (store) => store.getWorkspaceSummary());
+  sendJson(ctx.res, 200, { summary });
+}
+
 async function handleListProviders(ctx: RouteContext): Promise<void> {
   const category = ctx.url.searchParams.get("category");
   if (category !== null && !isMarketCategory(category)) {
@@ -232,6 +238,7 @@ async function handleProviderDetail(ctx: RouteContext, providerId: string): Prom
 async function dispatchIntelligence(ctx: RouteContext, pathname: string): Promise<void> {
   if (pathname === "/api/intelligence/categories") { await handleCategories(ctx); return; }
   if (pathname === "/api/intelligence/sources") { await handleSources(ctx); return; }
+  if (pathname === "/api/intelligence/summary") { await handleSummary(ctx); return; }
   if (pathname === "/api/intelligence/providers") { await handleProviders(ctx); return; }
 
   const observationMatch = /^\/api\/intelligence\/providers\/([^/]+)\/observations$/.exec(pathname);

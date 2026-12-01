@@ -25,6 +25,7 @@ import {
   type ServiceInput,
   type SourceInput,
   type SourceKind,
+  type WorkspaceSummary,
 } from "./types.js";
 
 /**
@@ -99,6 +100,7 @@ export type IntelligenceStore = {
   recordProviderObservation(providerId: string, input: ObservationInput): Promise<ProviderDetail>;
   createService(providerId: string, input: ServiceInput): Promise<Service>;
   listSources(): Promise<MarketSource[]>;
+  getWorkspaceSummary(): Promise<WorkspaceSummary>;
   close(): void;
 };
 
@@ -440,6 +442,52 @@ function readSources(db: DatabaseSync): MarketSource[] {
   }));
 }
 
+const SUMMARY_RECENT_OBSERVATIONS_SQL = `
+  SELECT o.id, o.provider_id, o.service_id, o.field, o.value, o.observed_at,
+         ms.id AS source_id, ms.kind AS source_kind, ms.name AS source_name, ms.url AS source_url, ms.retrieved_at AS source_retrieved_at
+  FROM observation o
+  JOIN market_source ms ON ms.id = o.source_id
+  ORDER BY o.observed_at DESC, o.id DESC
+  LIMIT ?
+`;
+
+function readWorkspaceSummary(db: DatabaseSync): WorkspaceSummary {
+  const providerCount = int(db.prepare("SELECT COUNT(*) AS count FROM provider").get() ?? {}, "count");
+  const serviceCount = int(db.prepare("SELECT COUNT(*) AS count FROM service").get() ?? {}, "count");
+  const scoredRow = db.prepare("SELECT COUNT(*) AS count, AVG(opportunity_score) AS avg_score FROM provider WHERE opportunity_score IS NOT NULL").get() ?? {};
+  const scoredCount = int(scoredRow, "count");
+  const avg = scoredRow.avg_score;
+  const averageScore = typeof avg === "number" ? Math.round(avg * 10) / 10 : null;
+
+  const byCategory = db.prepare(
+    "SELECT category, COUNT(*) AS count FROM provider GROUP BY category ORDER BY count DESC, category",
+  ).all().map((row) => ({ category: toMarketCategory(text(row, "category")), count: int(row, "count") }));
+
+  const byStatus = db.prepare(
+    "SELECT COALESCE(opportunity_status, 'unscored') AS status, COUNT(*) AS count FROM provider GROUP BY COALESCE(opportunity_status, 'unscored') ORDER BY count DESC, status",
+  ).all().map((row) => {
+    const status = text(row, "status");
+    return {
+      status: status === "unscored" ? "unscored" as const : toOpportunityStatus(status) ?? "unscored" as const,
+      count: int(row, "count"),
+    };
+  });
+
+  const topOpportunities = db.prepare(LIST_PROVIDERS_SQL).all(null, null)
+    .map((row) => toProviderSummary(row))
+    .filter((provider) => provider.opportunityScore !== null)
+    .slice(0, 5);
+
+  const recentObservations = db.prepare(SUMMARY_RECENT_OBSERVATIONS_SQL).all(8).map((row) => {
+    const providerId = nullableText(row, "provider_id");
+    const serviceId = nullableText(row, "service_id");
+    if (providerId !== null) return toObservation(row, "provider", providerId);
+    return toObservation(row, "service", serviceId ?? "");
+  });
+
+  return { providerCount, serviceCount, scoredCount, averageScore, byCategory, byStatus, topOpportunities, recentObservations };
+}
+
 function buildStore(db: DatabaseSync): IntelligenceStore {
   return {
     listProviders: async (category) => {
@@ -454,6 +502,7 @@ function buildStore(db: DatabaseSync): IntelligenceStore {
     },
     createService: async (providerId, input) => readService(db, providerId, insertService(db, providerId, input)),
     listSources: async () => readSources(db),
+    getWorkspaceSummary: async () => readWorkspaceSummary(db),
     close: () => db.close(),
   };
 }

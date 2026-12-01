@@ -118,6 +118,20 @@ beforeAll(async () => {
       return jsonResponse(201, { provider: providerSummary });
     }
     if (url === "/api/intelligence/categories") return jsonResponse(200, { categories: [...MARKET_CATEGORIES] });
+    if (url === "/api/intelligence/summary") {
+      return jsonResponse(200, {
+        summary: {
+          providerCount: 1,
+          serviceCount: 1,
+          scoredCount: 1,
+          averageScore: 82,
+          byCategory: [{ category: "payments", count: 1 }],
+          byStatus: [{ status: "pursuing", count: 1 }],
+          topOpportunities: [providerSummary],
+          recentObservations: providerDetail.observations,
+        },
+      });
+    }
     if (url.startsWith("/api/intelligence/providers?") || url === "/api/intelligence/providers") {
       return jsonResponse(200, { providers: [providerSummary] });
     }
@@ -159,6 +173,7 @@ beforeEach(() => {
   status.textContent = "";
   (document.getElementById("intelligence-search") as HTMLInputElement).value = "";
   (document.getElementById("intelligence-category") as HTMLSelectElement).value = "";
+  (document.getElementById("prompt") as HTMLTextAreaElement).value = "";
   document.getElementById("intelligence-list")!.textContent = "";
   document.getElementById("intelligence-detail")!.textContent = "";
 });
@@ -266,5 +281,17 @@ describe("Market intelligence dialog", () => {
     expect(overlay.hidden).toBe(true);
     expect((document.getElementById("agent-overlay") as HTMLElement).hidden).toBe(true);
     expect((document.getElementById("ship-overlay") as HTMLElement).hidden).toBe(true);
+  });
+
+  it("prefills Studio composer from a provider record", async () => {
+    await scriptFn("selectIntelligenceProvider")("p-1");
+    const button = document.querySelector(".intelligence-build-btn") as HTMLButtonElement | null;
+    expect(button?.textContent).toContain("Build in Studio");
+    button?.click();
+    expect((document.getElementById("intelligence-overlay") as HTMLElement).hidden).toBe(true);
+    const prompt = (document.getElementById("prompt") as HTMLTextAreaElement).value;
+    expect(prompt).toContain("Stripe");
+    expect(prompt).toContain("Vendor site");
+    expect(prompt).toContain("82/100");
   });
 });

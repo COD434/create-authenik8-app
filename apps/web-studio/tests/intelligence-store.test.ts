@@ -292,6 +292,33 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
     }
   });
 
+  it("summarizes workspace intelligence for the business panel", async () => {
+    const store = await openIntelligenceStore(root);
+    try {
+      const a = await store.createProvider({ name: "Alpha", category: "payments", website: null, description: null, source });
+      await store.createService(a.id, { name: "API", description: null, pricingModel: "usage-based", priceNote: null, url: null, source });
+      await store.recordProviderObservation(a.id, { field: "opportunityScore", value: "70", source });
+      await store.recordProviderObservation(a.id, { field: "opportunityStatus", value: "qualified", source });
+      const b = await store.createProvider({ name: "Beta", category: "ai-models", website: null, description: null, source });
+      await store.recordProviderObservation(b.id, { field: "opportunityScore", value: "95", source });
+      await store.recordProviderObservation(b.id, { field: "opportunityStatus", value: "pursuing", source });
+      await store.createProvider({ name: "Gamma", category: "ai-models", website: null, description: null, source });
+
+      const summary = await store.getWorkspaceSummary();
+      expect(summary.providerCount).toBe(3);
+      expect(summary.serviceCount).toBe(1);
+      expect(summary.scoredCount).toBe(2);
+      expect(summary.averageScore).toBe(82.5);
+      expect(summary.topOpportunities.map((provider) => provider.name)).toEqual(["Beta", "Alpha"]);
+      expect(summary.byCategory).toEqual(expect.arrayContaining([{ category: "ai-models", count: 2 }, { category: "payments", count: 1 }]));
+      expect(summary.byStatus).toEqual(expect.arrayContaining([{ status: "pursuing", count: 1 }, { status: "qualified", count: 1 }, { status: "unscored", count: 1 }]));
+      expect(summary.recentObservations.length).toBeGreaterThan(0);
+      expect(summary.recentObservations[0]?.source.name).toBe("Vendor site");
+    } finally {
+      store.close();
+    }
+  });
+
   it("lists every source captured so far", async () => {
     const store = await openIntelligenceStore(root);
     try {

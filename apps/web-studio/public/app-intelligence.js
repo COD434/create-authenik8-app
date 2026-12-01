@@ -16,6 +16,8 @@ const intelligenceObservationField = document.getElementById("intelligence-obser
 const intelligenceObservationValue = document.getElementById("intelligence-observation-value");
 const intelligenceObservationSource = document.getElementById("intelligence-observation-source");
 const intelligenceObservationSourceUrl = document.getElementById("intelligence-observation-source-url");
+const intelligenceSummaryBody = document.getElementById("intelligence-summary-body");
+const intelligenceSummaryRefresh = document.getElementById("intelligence-summary-refresh");
 
 let intelligenceProviders = [];
 let intelligenceSelectedId = null;
@@ -137,12 +139,56 @@ function renderIntelligenceProviders(providers) {
   markIntelligenceSelection(intelligenceSelectedId);
 }
 
+function buildStudioPromptFromProvider(provider) {
+  const lines = [
+    `Research-backed build brief: ${provider.name}`,
+    "",
+    `Category: ${intelligenceLabel(String(provider.category))}`,
+  ];
+  if (provider.website) lines.push(`Website: ${provider.website}`);
+  if (provider.description) lines.push(`Description: ${provider.description}`);
+  if (provider.opportunityScore !== null) lines.push(`Opportunity score: ${provider.opportunityScore}/100`);
+  if (provider.opportunityStatus !== null) lines.push(`Opportunity status: ${intelligenceLabel(String(provider.opportunityStatus))}`);
+  if (provider.opportunityConfidence !== null) lines.push(`Opportunity confidence: ${intelligenceLabel(String(provider.opportunityConfidence))}`);
+  if (provider.opportunityRationale !== null) lines.push(`Opportunity rationale: ${provider.opportunityRationale}`);
+  lines.push(`Source: ${provider.source.name}${provider.source.url ? ` (${provider.source.url})` : ""}`);
+  if (Array.isArray(provider.services) && provider.services.length > 0) {
+    lines.push("", "Known services:");
+    for (const service of provider.services.slice(0, 6)) {
+      lines.push(`- ${service.name} (${intelligenceLabel(String(service.pricingModel))})${service.priceNote ? `: ${service.priceNote}` : ""} — source: ${service.source.name}`);
+    }
+  }
+  lines.push("", "I want to build a product opportunity inspired by this gap. Propose a focused MVP, key user flow, and what to validate first. Keep claims grounded in the sourced facts above.");
+  return lines.join("\n");
+}
+
+function prefillStudioFromProvider(provider) {
+  const prompt = buildStudioPromptFromProvider(provider);
+  closeIntelligence();
+  promptEl.value = prompt;
+  promptEl.style.height = "auto";
+  promptEl.style.height = `${Math.min(promptEl.scrollHeight, 180)}px`;
+  promptEl.focus();
+  promptEl.setSelectionRange(promptEl.value.length, promptEl.value.length);
+  if (typeof saveDraft === "function") saveDraft();
+}
+
 function renderIntelligenceRecordHead(provider) {
   const head = document.createElement("div");
   head.className = "intelligence-record-head";
   head.appendChild(intelligenceElement("h3", "", provider.name));
   head.appendChild(intelligenceElement("span", "intelligence-chip", intelligenceLabel(String(provider.category))));
   intelligenceDetail.appendChild(head);
+  const actions = document.createElement("div");
+  actions.className = "intelligence-actions";
+  const buildBtn = document.createElement("button");
+  buildBtn.type = "button";
+  buildBtn.className = "btn-primary intelligence-build-btn";
+  buildBtn.textContent = "Build in Studio";
+  buildBtn.title = "Prefill the Studio composer with sourced context from this record";
+  buildBtn.addEventListener("click", () => prefillStudioFromProvider(provider));
+  actions.appendChild(buildBtn);
+  intelligenceDetail.appendChild(actions);
   if (provider.description) intelligenceDetail.appendChild(intelligenceElement("p", "intelligence-desc", provider.description));
   if (provider.website) {
     const website = document.createElement("p");
@@ -231,6 +277,49 @@ function renderIntelligenceDetail(provider) {
   renderIntelligenceServices(provider.services);
   renderIntelligenceHistory(provider.observations);
   intelligenceObservation.hidden = false;
+}
+
+function renderIntelligenceSummary(summary) {
+  intelligenceSummaryBody.textContent = "";
+  if (!summary) {
+    intelligenceSummaryBody.appendChild(intelligenceElement("p", "intelligence-empty", "Summary unavailable."));
+    return;
+  }
+  const stats = document.createElement("div");
+  stats.className = "intelligence-stats";
+  const items = [
+    ["Providers", String(summary.providerCount)],
+    ["Services", String(summary.serviceCount)],
+    ["Scored", String(summary.scoredCount)],
+    ["Avg score", summary.averageScore === null ? "—" : String(summary.averageScore)],
+  ];
+  for (const [label, value] of items) {
+    const card = document.createElement("div");
+    card.className = "intelligence-stat";
+    card.appendChild(intelligenceElement("span", "intelligence-stat-value", value));
+    card.appendChild(intelligenceElement("span", "intelligence-stat-label", label));
+    stats.appendChild(card);
+  }
+  intelligenceSummaryBody.appendChild(stats);
+
+  if (Array.isArray(summary.byStatus) && summary.byStatus.length > 0) {
+    const statusLine = document.createElement("p");
+    statusLine.className = "intelligence-summary-line";
+    statusLine.textContent = `Status: ${summary.byStatus.map((entry) => `${intelligenceLabel(String(entry.status))} ${entry.count}`).join(" · ")}`;
+    intelligenceSummaryBody.appendChild(statusLine);
+  }
+  if (Array.isArray(summary.topOpportunities) && summary.topOpportunities.length > 0) {
+    intelligenceSummaryBody.appendChild(intelligenceElement("p", "intelligence-summary-line", `Top opportunities: ${summary.topOpportunities.map((p) => `${p.name} (${p.opportunityScore})`).join(", ")}`));
+  }
+}
+
+async function refreshIntelligenceSummary() {
+  try {
+    const body = await intelligenceRequest("/api/intelligence/summary");
+    renderIntelligenceSummary(body.summary);
+  } catch (error) {
+    setIntelligenceStatus(error.message, "error");
+  }
 }
 
 function fillIntelligenceCategories(categories) {
@@ -337,6 +426,7 @@ async function captureIntelligenceProvider(event) {
     toggleIntelligenceCapture();
     setIntelligenceStatus(`Captured ${body.provider.name}. Source: ${sourceName}.`, "ok");
     await refreshIntelligence();
+    void refreshIntelligenceSummary();
     await selectIntelligenceProvider(body.provider.id);
   } catch (error) {
     setIntelligenceStatus(error.message, "error");
@@ -371,6 +461,7 @@ async function recordIntelligenceObservation(event) {
     renderIntelligenceDetail(body.provider);
     setIntelligenceStatus(`Recorded ${field} from ${sourceName}.`, "ok");
     await refreshIntelligence();
+    void refreshIntelligenceSummary();
   } catch (error) {
     setIntelligenceStatus(error.message, "error");
   }
@@ -387,6 +478,7 @@ function openIntelligence(opener) {
   setIntelligenceStatus("", "");
   intelligenceClose.focus();
   void refreshIntelligence();
+  void refreshIntelligenceSummary();
 }
 
 function closeIntelligence() {
@@ -407,6 +499,9 @@ intelligenceOverlay.addEventListener("mousedown", (event) => {
 intelligenceSearch.addEventListener("input", () => renderIntelligenceProviders(intelligenceProviders));
 intelligenceCategory.addEventListener("change", () => {
   void refreshIntelligence();
+});
+intelligenceSummaryRefresh.addEventListener("click", () => {
+  void refreshIntelligenceSummary();
 });
 intelligenceCaptureToggle.addEventListener("click", toggleIntelligenceCapture);
 document.getElementById("intelligence-capture-cancel").addEventListener("click", toggleIntelligenceCapture);

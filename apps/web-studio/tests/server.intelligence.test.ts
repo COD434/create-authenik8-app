@@ -207,6 +207,21 @@ describe("market intelligence routes", () => {
     expect(file.isFile()).toBe(true);
   });
 
+  it("returns a workspace summary aggregate", async () => {
+    await post("/api/intelligence/providers", { name: "Sum A", category: "payments", source });
+    const created = await post("/api/intelligence/providers", { name: "Sum B", category: "analytics", source });
+    const provider = (await created.json()).provider;
+    await post(`/api/intelligence/providers/${provider.id}/observations`, { field: "opportunityScore", value: "88", source });
+
+    const res = await fetch(`${base}/api/intelligence/summary`);
+    expect(res.status).toBe(200);
+    const summary = (await res.json()).summary;
+    expect(summary.providerCount).toBeGreaterThanOrEqual(2);
+    expect(summary.scoredCount).toBeGreaterThanOrEqual(1);
+    expect(Array.isArray(summary.topOpportunities)).toBe(true);
+    expect(summary.topOpportunities.some((entry: { name: string }) => entry.name === "Sum B")).toBe(true);
+  });
+
   it("answers 503 with guidance when the SQLite driver is unavailable", async () => {
     setSqliteImporterForTests(async () => {
       throw new Error("simulated missing builtin");

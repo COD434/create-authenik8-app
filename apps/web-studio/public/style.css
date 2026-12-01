@@ -4183,6 +4183,30 @@ input[type="checkbox"] { accent-color: var(--accent); }
   line-height: 1.55;
 }
 .intelligence-note code { color: var(--text-2); font-family: var(--font-mono); font-size: 10.5px; }
+.intelligence-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+.intelligence-summary-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.intelligence-summary-refresh { height: 28px; padding: 0 10px; font-size: 10.5px; }
+.intelligence-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.intelligence-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--elevated);
+}
+.intelligence-stat-value { color: var(--text-1); font-size: 16px; font-weight: 650; }
+.intelligence-stat-label { color: var(--text-3); font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+.intelligence-summary-line { margin: 0; color: var(--text-2); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
 .intelligence-toolbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 210px) auto;
@@ -4259,6 +4283,8 @@ input[type="checkbox"] { accent-color: var(--accent); }
 }
 .intelligence-record-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .intelligence-record-head h3 { margin: 0; color: var(--text-1); font-size: 15px; font-weight: 600; }
+.intelligence-actions { display: flex; gap: 8px; margin: 0 0 4px; }
+.intelligence-build-btn { height: 30px; padding: 0 12px; font-size: 11px; }
 .intelligence-chip {
   padding: 2px 8px;
   border: 1px solid var(--border);
@@ -4338,6 +4364,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 
 @media (max-width: 720px) {
   .intelligence-toolbar { grid-template-columns: minmax(0, 1fr); }
+  .intelligence-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .intelligence-layout { grid-template-columns: minmax(0, 1fr); }
   .intelligence-list { max-height: 30vh; }
   .intelligence-capture-grid,

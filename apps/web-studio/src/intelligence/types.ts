@@ -171,3 +171,15 @@ export type ObservationInput = {
   value: string;
   source: SourceInput;
 };
+
+/** Phase 4: read-only workspace aggregate computed from captured intelligence. */
+export type WorkspaceSummary = {
+  providerCount: number;
+  serviceCount: number;
+  scoredCount: number;
+  averageScore: number | null;
+  byCategory: Array<{ category: MarketCategory; count: number }>;
+  byStatus: Array<{ status: OpportunityStatus | "unscored"; count: number }>;
+  topOpportunities: ProviderSummary[];
+  recentObservations: Observation[];
+};
