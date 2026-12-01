@@ -253,6 +253,30 @@ async function exportIntelligenceHandoff(providerId, providerName) {
   }
 }
 
+function formatIntelligenceReportForPrompt(report) {
+  const lines = [
+    `Evidence-backed intelligence report: ${report.providerName}`,
+    `Generated: ${report.generatedAt}`,
+    `Classification: ${report.classification ?? "UNCLASSIFIED"}`,
+    `Score: ${report.score ?? "n/a"} | Confidence: ${report.confidence ?? "n/a"} | Status: ${report.status ?? "n/a"}`,
+    "",
+    report.summary,
+    "",
+  ];
+  for (const section of report.sections ?? []) {
+    lines.push(`## ${section.title} [${section.kind}]`);
+    for (const line of section.lines ?? []) lines.push(line.startsWith("-") ? line : `- ${line}`);
+    lines.push("");
+  }
+  if (Array.isArray(report.caveats) && report.caveats.length > 0) {
+    lines.push("## Caveats");
+    for (const caveat of report.caveats) lines.push(`- ${caveat}`);
+    lines.push("");
+  }
+  lines.push("Use this report as evidence-backed context. Distinguish observed, calculated, AI interpretation, and unverified claims. Do not fabricate marketplace demand.");
+  return lines.join("\n");
+}
+
 function renderIntelligenceReport(report) {
   const existing = intelligenceDetail.querySelector(".intelligence-report");
   if (existing) existing.remove();
@@ -261,6 +285,26 @@ function renderIntelligenceReport(report) {
   section.appendChild(intelligenceElement("h4", "intelligence-section-title", "Evidence-backed report"));
   section.appendChild(intelligenceElement("p", "intelligence-desc", report.summary));
   section.appendChild(intelligenceElement("p", "intelligence-source-line", `Generated: ${intelligenceDate(report.generatedAt)} · Classification: ${report.classification ?? "UNCLASSIFIED"}`));
+
+  const actions = document.createElement("div");
+  actions.className = "intelligence-actions";
+  const useBtn = document.createElement("button");
+  useBtn.type = "button";
+  useBtn.className = "btn-secondary intelligence-mini-btn";
+  useBtn.textContent = "Use in Studio";
+  useBtn.title = "Prefill composer with this evidence-backed report";
+  useBtn.addEventListener("click", () => {
+    closeIntelligence();
+    promptEl.value = formatIntelligenceReportForPrompt(report);
+    promptEl.style.height = "auto";
+    promptEl.style.height = `${Math.min(promptEl.scrollHeight, 180)}px`;
+    promptEl.focus();
+    promptEl.setSelectionRange(promptEl.value.length, promptEl.value.length);
+    if (typeof saveDraft === "function") saveDraft();
+  });
+  actions.appendChild(useBtn);
+  section.appendChild(actions);
+
   for (const reportSection of report.sections ?? []) {
     section.appendChild(intelligenceElement("h5", "intelligence-section-title", `${reportSection.title} [${reportSection.kind}]`));
     const list = document.createElement("ul");
