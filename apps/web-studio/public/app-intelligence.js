@@ -173,18 +173,31 @@ function buildStudioPromptFromProvider(provider) {
   ];
   if (provider.website) lines.push(`Website: ${provider.website}`);
   if (provider.description) lines.push(`Description: ${provider.description}`);
+  if (provider.opportunityClassification) lines.push(`Opportunity classification: ${provider.opportunityClassification}`);
   if (provider.opportunityScore !== null) lines.push(`Opportunity score: ${provider.opportunityScore}/100`);
   if (provider.opportunityStatus !== null) lines.push(`Opportunity status: ${intelligenceLabel(String(provider.opportunityStatus))}`);
   if (provider.opportunityConfidence !== null) lines.push(`Opportunity confidence: ${intelligenceLabel(String(provider.opportunityConfidence))}`);
   if (provider.opportunityRationale !== null) lines.push(`Opportunity rationale: ${provider.opportunityRationale}`);
+  if (provider.opportunityAssessedAt) lines.push(`Opportunity assessed: ${intelligenceDate(provider.opportunityAssessedAt)}`);
   lines.push(`Source: ${provider.source.name}${provider.source.url ? ` (${provider.source.url})` : ""}`);
+  if (Array.isArray(provider.opportunityFactors) && provider.opportunityFactors.length > 0) {
+    lines.push("", "Evidence factors (labeled):");
+    for (const factor of provider.opportunityFactors.slice(0, 8)) {
+      const value = factor.value === null ? "n/a" : String(factor.value);
+      lines.push(`- [${factor.kind}] ${factor.label}: ${value}${factor.unit ? ` ${factor.unit}` : ""}${factor.evidence ? ` - ${factor.evidence}` : ""}`);
+    }
+  }
   if (Array.isArray(provider.services) && provider.services.length > 0) {
     lines.push("", "Known services:");
     for (const service of provider.services.slice(0, 6)) {
-      lines.push(`- ${service.name} (${intelligenceLabel(String(service.pricingModel))})${service.priceNote ? `: ${service.priceNote}` : ""} — source: ${service.source.name}`);
+      lines.push(`- ${service.name} (${intelligenceLabel(String(service.pricingModel))})${service.priceNote ? `: ${service.priceNote}` : ""} - source: ${service.source.name}`);
     }
   }
-  lines.push("", "I want to build a product opportunity inspired by this gap. Propose a focused MVP, key user flow, and what to validate first. Keep claims grounded in the sourced facts above.");
+  lines.push(
+    "",
+    "I want to build a product opportunity inspired by this gap. Propose a focused MVP, key user flow, and what to validate first.",
+    "Constraints: keep claims grounded in sourced facts above; distinguish observed, calculated, AI interpretation, and unverified claims; do not fabricate marketplace demand; identify integrations/credentials before implementation.",
+  );
   return lines.join("\n");
 }
 
@@ -358,7 +371,11 @@ function renderIntelligenceHistory(observations) {
   history.className = "intelligence-history";
   for (const entry of observations) {
     const item = document.createElement("li");
-    item.appendChild(intelligenceElement("span", "intelligence-history-value", `${entry.field}: ${entry.value}`));
+    const head = document.createElement("div");
+    head.className = "intelligence-service-head";
+    head.appendChild(intelligenceElement("span", "intelligence-history-value", `${entry.field}: ${entry.value}`));
+    head.appendChild(intelligenceElement("span", "intelligence-chip", "observed"));
+    item.appendChild(head);
     item.appendChild(intelligenceElement("span", "intelligence-history-meta", `${intelligenceDate(entry.observedAt)} · ${entry.source.name}`));
     history.appendChild(item);
   }
