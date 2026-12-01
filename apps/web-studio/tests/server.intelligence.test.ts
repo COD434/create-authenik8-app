@@ -278,6 +278,17 @@ describe("market intelligence routes", () => {
     expect(snapshots.snapshots[0].classification).toBe("UNDERSERVED");
   });
 
+  it("returns an evidence-backed provider report", async () => {
+    const created = await post("/api/intelligence/providers", { name: "Report Route", category: "data-and-research-automation", source });
+    const provider = (await created.json()).provider;
+    const res = await fetch(`${base}/api/intelligence/providers/${provider.id}/report`);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.report.providerId).toBe(provider.id);
+    expect(body.report.sections.some((s: { kind: string }) => s.kind === "observed")).toBe(true);
+    expect(body.report.caveats.length).toBeGreaterThan(0);
+  });
+
   it("exports a handoff package without remote execution or secret values", async () => {
     const created = await post("/api/intelligence/providers", {
       name: "Handoff Co",

@@ -451,6 +451,13 @@ async function handleOpportunitySnapshots(ctx: RouteContext, providerId: string)
   sendJson(ctx.res, 200, { snapshots });
 }
 
+async function handleProviderReport(ctx: RouteContext, providerId: string): Promise<void> {
+  if (ctx.req.method !== "GET") { methodNotAllowed(ctx); return; }
+  const report = await withIntelligenceStore(ctx.deps.sandboxRoot, (store) => store.getProviderReport(providerId));
+  if (report === null) { sendJson(ctx.res, 404, { error: "Provider not found" }); return; }
+  sendJson(ctx.res, 200, { report });
+}
+
 async function dispatchProviderSubroute(ctx: RouteContext, pathname: string): Promise<boolean> {
   const subroutes: Array<[RegExp, (ctx: RouteContext, id: string) => Promise<void>]> = [
     [/^\/api\/intelligence\/providers\/([^/]+)\/observations$/, handleObservation],
@@ -458,6 +465,7 @@ async function dispatchProviderSubroute(ctx: RouteContext, pathname: string): Pr
     [/^\/api\/intelligence\/providers\/([^/]+)\/handoff$/, handleProviderHandoff],
     [/^\/api\/intelligence\/providers\/([^/]+)\/assessment$/, handleOpportunityAssessment],
     [/^\/api\/intelligence\/providers\/([^/]+)\/snapshots$/, handleOpportunitySnapshots],
+    [/^\/api\/intelligence\/providers\/([^/]+)\/report$/, handleProviderReport],
     [/^\/api\/intelligence\/providers\/([^/]+)$/, handleProviderDetail],
   ];
   for (const [pattern, handler] of subroutes) {

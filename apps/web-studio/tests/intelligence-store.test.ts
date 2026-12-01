@@ -366,6 +366,25 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
     }
   });
 
+  it("builds an evidence-backed provider report with labeled sections and caveats", async () => {
+    const store = await openIntelligenceStore(root);
+    try {
+      const provider = await store.createProvider({ name: "Report Co", category: "data-and-research-automation", website: "https://report.co", description: "Research tool", source });
+      await store.createService(provider.id, { name: "Insight API", description: "API", pricingModel: "subscription", priceNote: "$99/mo", url: "https://report.co/api", source });
+      await store.assessProviderOpportunity(provider.id, { classification: "EMERGING", summary: "Early signal", kind: "calculated", source });
+      const report = await store.getProviderReport(provider.id);
+      expect(report).not.toBeNull();
+      expect(report?.providerId).toBe(provider.id);
+      expect(report?.classification).toBe("EMERGING");
+      expect(report?.sections.some((s) => s.title === "Observed facts" && s.kind === "observed")).toBe(true);
+      expect(report?.sections.some((s) => s.title === "Opportunity factors")).toBe(true);
+      expect(report?.caveats.some((c) => c.includes("not confirmed demand"))).toBe(true);
+      expect(report?.sources.some((s) => s.name === "Vendor site")).toBe(true);
+    } finally {
+      store.close();
+    }
+  });
+
   it("stores automation recipes with provenance and supports delete", async () => {
     const store = await openIntelligenceStore(root);
     try {

@@ -320,3 +320,23 @@ export type OpportunityAssessmentInput = {
   factors?: OpportunityFactor[];
   source: SourceInput;
 };
+
+export type IntelligenceReportSection = {
+  title: string;
+  kind: OpportunityFactorKind;
+  lines: string[];
+};
+
+export type IntelligenceReport = {
+  providerId: string;
+  providerName: string;
+  generatedAt: string;
+  classification: OpportunityClassification | null;
+  score: number | null;
+  confidence: OpportunityConfidence | null;
+  status: OpportunityStatus | null;
+  summary: string;
+  sections: IntelligenceReportSection[];
+  sources: MarketSource[];
+  caveats: string[];
+};

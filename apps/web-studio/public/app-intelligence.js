@@ -253,6 +253,25 @@ async function exportIntelligenceHandoff(providerId, providerName) {
   }
 }
 
+async function exportIntelligenceReport(providerId, providerName) {
+  try {
+    const body = await intelligenceRequest(`/api/intelligence/providers/${encodeURIComponent(providerId)}/report`);
+    const blob = new Blob([JSON.stringify(body.report, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const safeName = String(providerName).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "provider";
+    link.href = url;
+    link.download = `${safeName}-report.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setIntelligenceStatus("Evidence-backed report downloaded.", "ok");
+  } catch (error) {
+    setIntelligenceStatus(error.message, "error");
+  }
+}
+
 function prefillStudioFromProvider(provider) {
   const prompt = buildStudioPromptFromProvider(provider);
   closeIntelligence();
@@ -298,7 +317,13 @@ function renderIntelligenceRecordHead(provider) {
   handoffBtn.textContent = "Export handoff";
   handoffBtn.title = "Download a reviewed handoff package for an external runner (no remote execution, no secrets)";
   handoffBtn.addEventListener("click", () => { void exportIntelligenceHandoff(provider.id, provider.name); });
-  actions.append(buildBtn, planBtn, handoffBtn);
+  const reportBtn = document.createElement("button");
+  reportBtn.type = "button";
+  reportBtn.className = "btn-secondary intelligence-build-btn";
+  reportBtn.textContent = "Export report";
+  reportBtn.title = "Download an evidence-backed report (observed/calculated/AI/unverified labels)";
+  reportBtn.addEventListener("click", () => { void exportIntelligenceReport(provider.id, provider.name); });
+  actions.append(buildBtn, planBtn, handoffBtn, reportBtn);
   intelligenceDetail.appendChild(actions);
   if (provider.description) intelligenceDetail.appendChild(intelligenceElement("p", "intelligence-desc", provider.description));
   if (provider.website) {
