@@ -13,6 +13,7 @@ import {
 } from "../src/intelligence/store.js";
 import {
   AUTOMATION_COMPLEXITIES,
+  AUTOMATION_LIFECYCLE_STATES,
   AUTOMATION_VERIFICATION_STATUSES,
   DEFAULT_MARKET_CATEGORIES,
   OPPORTUNITY_CONFIDENCES,
@@ -255,6 +256,8 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
       for (const value of OPPORTUNITY_STATUSES) expect(definition("provider")).toContain(`'${value}'`);
       for (const value of AUTOMATION_COMPLEXITIES) expect(definition("automation_recipe")).toContain(`'${value}'`);
       for (const value of AUTOMATION_VERIFICATION_STATUSES) expect(definition("automation_recipe")).toContain(`'${value}'`);
+      for (const value of AUTOMATION_LIFECYCLE_STATES) expect(definition("automation_recipe")).toContain(`'${value}'`);
+      for (const value of AUTOMATION_LIFECYCLE_STATES) expect(definition("automation_lifecycle_event")).toContain(`'${value}'`);
 
       const seeded = db.prepare("SELECT slug FROM market_category ORDER BY sort_order, slug").all().map((row) => row.slug);
       expect(seeded).toEqual([...DEFAULT_MARKET_CATEGORIES]);
@@ -432,6 +435,7 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
       expect(recipe.verificationStatus).toBe("reviewed");
       expect(recipe.version).toBe("1.1.0");
       expect(recipe.requiredIntegrations).toEqual(["Slack"]);
+      expect(recipe.lifecycleState).toBe("DRAFT");
 
       expect((await store.listAutomationRecipes()).map((entry) => entry.name)).toEqual(["Gap brief"]);
       expect((await store.getAutomationRecipe(recipe.id))?.id).toBe(recipe.id);
@@ -444,6 +448,22 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
       expect(defaults.intendedUsers).toEqual([]);
       await expect(store.createAutomationRecipe({ name: "gap brief", description: null, prompt: "y", tags: [], source }))
         .rejects.toBeInstanceOf(DuplicateRecordError);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("transitions automation lifecycle with audit events and gates ACTIVE/MONITORING", async () => {
+    const store = await openIntelligenceStore(root);
+    try {
+      const recipe = await store.createAutomationRecipe({ name: "Lifecycle", description: null, prompt: "p", tags: [], source });
+      expect(recipe.lifecycleState).toBe("DRAFT");
+      const configured = await store.transitionAutomationRecipeLifecycle(recipe.id, "CONFIGURATION", "Configured", source);
+      expect(configured.lifecycleState).toBe("CONFIGURATION");
+      const events = await store.listAutomationLifecycleEvents(recipe.id);
+      expect(events.length).toBeGreaterThanOrEqual(2);
+      expect(events[0]?.toState).toBe("CONFIGURATION");
+      await expect(store.transitionAutomationRecipeLifecycle(recipe.id, "ACTIVE", "no", source)).rejects.toThrow(/trust-boundary/);
     } finally {
       store.close();
     }

@@ -9,6 +9,7 @@ import {
 } from "../intelligence/store.js";
 import {
   AUTOMATION_COMPLEXITIES,
+  AUTOMATION_LIFECYCLE_STATES,
   AUTOMATION_VERIFICATION_STATUSES,
   isOpportunityConfidence,
   isOpportunityStatus,
@@ -106,6 +107,12 @@ const createAutomationRecipeSchema = z.object({
   creatorPublisher: z.string().trim().max(120).nullish(),
   prompt: z.string().trim().min(1).max(20_000),
   tags: z.array(z.string().trim().min(1).max(40)).max(12).default([]),
+  source: sourceSchema,
+});
+
+const automationLifecycleSchema = z.object({
+  toState: z.enum(AUTOMATION_LIFECYCLE_STATES),
+  note: z.string().trim().max(1000).nullish(),
   source: sourceSchema,
 });
 
@@ -249,6 +256,34 @@ async function handleAutomationDetail(ctx: RouteContext, recipeId: string): Prom
     const deleted = await withIntelligenceStore(ctx.deps.sandboxRoot, (store) => store.deleteAutomationRecipe(recipeId));
     if (!deleted) { sendJson(ctx.res, 404, { error: "Automation recipe not found" }); return; }
     sendJson(ctx.res, 200, { ok: true });
+    return;
+  }
+  methodNotAllowed(ctx);
+}
+
+async function handleAutomationLifecycle(ctx: RouteContext, recipeId: string): Promise<void> {
+  if (ctx.req.method === "GET") {
+    const events = await withIntelligenceStore(ctx.deps.sandboxRoot, (store) => store.listAutomationLifecycleEvents(recipeId));
+    sendJson(ctx.res, 200, { events });
+    return;
+  }
+  if (ctx.req.method === "POST") {
+    const body = await readJsonBody(ctx);
+    if (!body.ok) return;
+    const parsed = automationLifecycleSchema.safeParse(body.raw);
+    if (!parsed.success) { sendIssue(ctx, 400, parsed.error); return; }
+    try {
+      const recipe = await withIntelligenceStore(ctx.deps.sandboxRoot, (store) => store.transitionAutomationRecipeLifecycle(
+        recipeId, parsed.data.toState, parsed.data.note ?? null, toSourceInput(parsed.data.source),
+      ));
+      sendJson(ctx.res, 200, { recipe });
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("trust-boundary approval")) {
+        sendJson(ctx.res, 400, { error: error.message });
+        return;
+      }
+      throw error;
+    }
     return;
   }
   methodNotAllowed(ctx);
@@ -485,6 +520,13 @@ async function dispatchIntelligence(ctx: RouteContext, pathname: string): Promis
   if (pathname === "/api/intelligence/summary") { await handleSummary(ctx); return; }
   if (pathname === "/api/intelligence/automations") { await handleAutomations(ctx); return; }
   if (pathname === "/api/intelligence/providers") { await handleProviders(ctx); return; }
+  const automationLifecycleMatch = /^\/api\/intelligence\/automations\/([^/]+)\/lifecycle$/.exec(pathname);
+  if (automationLifecycleMatch !== null) {
+    const recipeId = idFrom(automationLifecycleMatch);
+    if (recipeId === null) { sendJson(ctx.res, 400, { error: "Invalid automation recipe id" }); return; }
+    await handleAutomationLifecycle(ctx, recipeId);
+    return;
+  }
   const automationMatch = /^\/api\/intelligence\/automations\/([^/]+)$/.exec(pathname);
   if (automationMatch !== null) {
     const recipeId = idFrom(automationMatch);

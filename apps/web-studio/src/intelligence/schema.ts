@@ -234,6 +234,23 @@ const MIGRATIONS: readonly MigrationStep[] = [
   ALTER TABLE automation_recipe ADD COLUMN version TEXT NOT NULL DEFAULT '1.0.0';
   ALTER TABLE automation_recipe ADD COLUMN creator_publisher TEXT;
   `,
+  `
+  -- Phase 9 / Step 6 (design-time): execution lifecycle state and audit events.
+  -- ACTIVE/MONITORING exist in schema for forward compat but are gated by application logic.
+  ALTER TABLE automation_recipe ADD COLUMN lifecycle_state TEXT NOT NULL DEFAULT 'DRAFT'
+    CHECK (lifecycle_state IN ('DRAFT', 'CONFIGURATION', 'TESTING', 'APPROVED', 'ACTIVE', 'MONITORING'));
+
+  CREATE TABLE automation_lifecycle_event (
+    id TEXT PRIMARY KEY,
+    recipe_id TEXT NOT NULL REFERENCES automation_recipe (id) ON DELETE CASCADE,
+    from_state TEXT CHECK (from_state IN ('DRAFT', 'CONFIGURATION', 'TESTING', 'APPROVED', 'ACTIVE', 'MONITORING')),
+    to_state TEXT NOT NULL CHECK (to_state IN ('DRAFT', 'CONFIGURATION', 'TESTING', 'APPROVED', 'ACTIVE', 'MONITORING')),
+    note TEXT,
+    source_id TEXT NOT NULL REFERENCES market_source (id),
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX idx_automation_lifecycle_event_recipe ON automation_lifecycle_event (recipe_id, created_at DESC);
+  `,
 ];
 
 /** The schema version this build writes. Mirrors MIGRATIONS.length. */

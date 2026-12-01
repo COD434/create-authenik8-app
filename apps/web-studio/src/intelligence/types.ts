@@ -272,6 +272,9 @@ export type AutomationTechnicalComplexity = (typeof AUTOMATION_COMPLEXITIES)[num
 export const AUTOMATION_VERIFICATION_STATUSES = ["draft", "reviewed", "verified"] as const;
 export type AutomationVerificationStatus = (typeof AUTOMATION_VERIFICATION_STATUSES)[number];
 
+export const AUTOMATION_LIFECYCLE_STATES = ["DRAFT", "CONFIGURATION", "TESTING", "APPROVED", "ACTIVE", "MONITORING"] as const;
+export type AutomationLifecycleState = (typeof AUTOMATION_LIFECYCLE_STATES)[number];
+
 export type AutomationRecipe = {
   id: string;
   name: string;
@@ -287,6 +290,7 @@ export type AutomationRecipe = {
   verificationStatus: AutomationVerificationStatus;
   version: string;
   creatorPublisher: string | null;
+  lifecycleState: AutomationLifecycleState;
   prompt: string;
   tags: string[];
   createdAt: string;
@@ -311,6 +315,16 @@ export type AutomationRecipeInput = {
   prompt: string;
   tags: string[];
   source: SourceInput;
+};
+
+export type AutomationLifecycleEvent = {
+  id: string;
+  recipeId: string;
+  fromState: AutomationLifecycleState | null;
+  toState: AutomationLifecycleState;
+  note: string | null;
+  createdAt: string;
+  source: MarketSource;
 };
 
 export type OpportunityAssessmentInput = {

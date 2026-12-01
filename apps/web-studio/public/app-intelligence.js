@@ -933,6 +933,40 @@ async function deleteAutomationRecipe(id) {
   }
 }
 
+function buildRecipeLifecycleRow(recipe) {
+  const lifecycleRow = document.createElement("div");
+  lifecycleRow.className = "intelligence-recipe-actions";
+  const lifecycleSelect = document.createElement("select");
+  lifecycleSelect.className = "intelligence-ai-input";
+  lifecycleSelect.style.width = "auto";
+  lifecycleSelect.style.flex = "1";
+  for (const state of ["DRAFT", "CONFIGURATION", "TESTING", "APPROVED"]) {
+    const opt = document.createElement("option");
+    opt.value = state; opt.textContent = state;
+    if (state === recipe.lifecycleState) opt.selected = true;
+    lifecycleSelect.appendChild(opt);
+  }
+  const lifecycleBtn = document.createElement("button");
+  lifecycleBtn.type = "button";
+  lifecycleBtn.className = "btn-secondary intelligence-mini-btn";
+  lifecycleBtn.textContent = "Set state";
+  lifecycleBtn.title = "Design-time lifecycle transition (ACTIVE/MONITORING gated)";
+  lifecycleBtn.addEventListener("click", () => {
+    void (async () => {
+      try {
+        await intelligenceRequest(`/api/intelligence/automations/${encodeURIComponent(recipe.id)}/lifecycle`, {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ toState: lifecycleSelect.value, note: "Updated from Studio UI", source: { kind: "manual", name: "Studio UI", url: null } }),
+        });
+        setIntelligenceStatus(`Lifecycle set to ${lifecycleSelect.value}.`, "ok");
+        await refreshIntelligenceRecipes();
+      } catch (error) { setIntelligenceStatus(error.message, "error"); }
+    })();
+  });
+  lifecycleRow.append(lifecycleSelect, lifecycleBtn);
+  return lifecycleRow;
+}
+
 function renderIntelligenceRecipes(recipes) {
   intelligenceRecipes.textContent = "";
   if (!Array.isArray(recipes) || recipes.length === 0) {
@@ -947,7 +981,7 @@ function renderIntelligenceRecipes(recipes) {
     head.appendChild(intelligenceElement("span", "intelligence-service-name", recipe.name));
     const status = document.createElement("span");
     status.className = "intelligence-chip";
-    status.textContent = `${recipe.verificationStatus || "draft"} · v${recipe.version || "1.0.0"}`;
+    status.textContent = `${recipe.verificationStatus || "draft"} · v${recipe.version || "1.0.0"} · ${recipe.lifecycleState || "DRAFT"}`;
     head.appendChild(status);
     card.appendChild(head);
 
@@ -968,6 +1002,8 @@ function renderIntelligenceRecipes(recipes) {
       card.appendChild(intelligenceElement("p", "intelligence-source-line", `Tags: ${recipe.tags.join(", ")}`));
     }
     card.appendChild(intelligenceElement("p", "intelligence-source-line", `Source: ${recipe.source.name}`));
+
+    card.appendChild(buildRecipeLifecycleRow(recipe));
 
     const actions = document.createElement("div");
     actions.className = "intelligence-recipe-actions";

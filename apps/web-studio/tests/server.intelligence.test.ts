@@ -245,6 +245,20 @@ describe("market intelligence routes", () => {
     expect((await fetch(`${base}/api/intelligence/automations/${recipe.id}`)).status).toBe(404);
   });
 
+  it("transitions automation lifecycle and gates ACTIVE", async () => {
+    const created = await post("/api/intelligence/automations", { name: "Lifecycle API", prompt: "p", tags: [], source });
+    const recipe = (await created.json()).recipe;
+    expect(recipe.lifecycleState).toBe("DRAFT");
+    const transitioned = await post(`/api/intelligence/automations/${recipe.id}/lifecycle`, { toState: "CONFIGURATION", note: "Configured", source });
+    expect(transitioned.status).toBe(200);
+    expect((await transitioned.json()).recipe.lifecycleState).toBe("CONFIGURATION");
+    const events = await (await fetch(`${base}/api/intelligence/automations/${recipe.id}/lifecycle`)).json();
+    expect(events.events.length).toBeGreaterThanOrEqual(2);
+    const gated = await post(`/api/intelligence/automations/${recipe.id}/lifecycle`, { toState: "ACTIVE", note: "no", source });
+    expect(gated.status).toBe(400);
+    expect((await gated.json()).error).toMatch(/trust-boundary/);
+  });
+
   it("returns a workspace summary aggregate", async () => {
     await post("/api/intelligence/providers", { name: "Sum A", category: "crm-and-sales-automation", source });
     const created = await post("/api/intelligence/providers", { name: "Sum B", category: "data-and-research-automation", source });
