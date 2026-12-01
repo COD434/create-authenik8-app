@@ -253,6 +253,49 @@ async function exportIntelligenceHandoff(providerId, providerName) {
   }
 }
 
+function renderIntelligenceReport(report) {
+  const existing = intelligenceDetail.querySelector(".intelligence-report");
+  if (existing) existing.remove();
+  const section = document.createElement("section");
+  section.className = "intelligence-report";
+  section.appendChild(intelligenceElement("h4", "intelligence-section-title", "Evidence-backed report"));
+  section.appendChild(intelligenceElement("p", "intelligence-desc", report.summary));
+  section.appendChild(intelligenceElement("p", "intelligence-source-line", `Generated: ${intelligenceDate(report.generatedAt)} · Classification: ${report.classification ?? "UNCLASSIFIED"}`));
+  for (const reportSection of report.sections ?? []) {
+    section.appendChild(intelligenceElement("h5", "intelligence-section-title", `${reportSection.title} [${reportSection.kind}]`));
+    const list = document.createElement("ul");
+    list.className = "intelligence-services";
+    for (const line of reportSection.lines ?? []) {
+      const item = document.createElement("li");
+      item.appendChild(intelligenceElement("p", "intelligence-source-line", line));
+      list.appendChild(item);
+    }
+    section.appendChild(list);
+  }
+  if (Array.isArray(report.caveats) && report.caveats.length > 0) {
+    section.appendChild(intelligenceElement("h5", "intelligence-section-title", "Caveats"));
+    const caveats = document.createElement("ul");
+    caveats.className = "intelligence-services";
+    for (const caveat of report.caveats) {
+      const item = document.createElement("li");
+      item.appendChild(intelligenceElement("p", "intelligence-source-line", caveat));
+      caveats.appendChild(item);
+    }
+    section.appendChild(caveats);
+  }
+  intelligenceDetail.appendChild(section);
+}
+
+async function viewIntelligenceReport(providerId) {
+  try {
+    const body = await intelligenceRequest(`/api/intelligence/providers/${encodeURIComponent(providerId)}/report`);
+    renderIntelligenceReport(body.report);
+    setIntelligenceStatus("Evidence-backed report loaded.", "ok");
+  } catch (error) {
+    setIntelligenceStatus(error.message, "error");
+  }
+}
+
 async function exportIntelligenceReport(providerId, providerName) {
   try {
     const body = await intelligenceRequest(`/api/intelligence/providers/${encodeURIComponent(providerId)}/report`);
@@ -317,13 +360,19 @@ function renderIntelligenceRecordHead(provider) {
   handoffBtn.textContent = "Export handoff";
   handoffBtn.title = "Download a reviewed handoff package for an external runner (no remote execution, no secrets)";
   handoffBtn.addEventListener("click", () => { void exportIntelligenceHandoff(provider.id, provider.name); });
+  const viewReportBtn = document.createElement("button");
+  viewReportBtn.type = "button";
+  viewReportBtn.className = "btn-secondary intelligence-build-btn";
+  viewReportBtn.textContent = "View report";
+  viewReportBtn.title = "Show an evidence-backed report inline";
+  viewReportBtn.addEventListener("click", () => { void viewIntelligenceReport(provider.id); });
   const reportBtn = document.createElement("button");
   reportBtn.type = "button";
   reportBtn.className = "btn-secondary intelligence-build-btn";
   reportBtn.textContent = "Export report";
   reportBtn.title = "Download an evidence-backed report (observed/calculated/AI/unverified labels)";
   reportBtn.addEventListener("click", () => { void exportIntelligenceReport(provider.id, provider.name); });
-  actions.append(buildBtn, planBtn, handoffBtn, reportBtn);
+  actions.append(buildBtn, planBtn, handoffBtn, viewReportBtn, reportBtn);
   intelligenceDetail.appendChild(actions);
   if (provider.description) intelligenceDetail.appendChild(intelligenceElement("p", "intelligence-desc", provider.description));
   if (provider.website) {
