@@ -350,9 +350,17 @@ async function refreshIntelligenceSummary() {
   }
 }
 
+function intelligenceCategoryEntry(category) {
+  if (typeof category === "string") return { slug: category, name: intelligenceLabel(category) };
+  const slug = typeof category.slug === "string" ? category.slug : "";
+  const name = typeof category.name === "string" && category.name.length > 0 ? category.name : intelligenceLabel(slug);
+  return { slug, name };
+}
+
 function fillIntelligenceCategories(categories) {
-  if (intelligenceCategoryCount === categories.length) return;
-  intelligenceCategoryCount = categories.length;
+  const entries = categories.map(intelligenceCategoryEntry).filter((entry) => entry.slug.length > 0);
+  if (intelligenceCategoryCount === entries.length && intelligenceProviderCategory.options.length > 0) return;
+  intelligenceCategoryCount = entries.length;
   const previous = intelligenceCategory.value;
 
   intelligenceCategory.textContent = "";
@@ -362,16 +370,15 @@ function fillIntelligenceCategories(categories) {
   intelligenceCategory.appendChild(allOption);
 
   intelligenceProviderCategory.textContent = "";
-  for (const category of categories) {
-    const label = intelligenceLabel(category);
+  for (const category of entries) {
     const filterOption = document.createElement("option");
-    filterOption.value = category;
-    filterOption.textContent = label;
+    filterOption.value = category.slug;
+    filterOption.textContent = category.name;
     intelligenceCategory.appendChild(filterOption);
 
     const captureOption = document.createElement("option");
-    captureOption.value = category;
-    captureOption.textContent = label;
+    captureOption.value = category.slug;
+    captureOption.textContent = category.name;
     intelligenceProviderCategory.appendChild(captureOption);
   }
 

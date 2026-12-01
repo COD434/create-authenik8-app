@@ -13,6 +13,7 @@ import {
   type AutomationRecipe,
   type AutomationRecipeInput,
   type MarketCategory,
+  type MarketCategoryInfo,
   type MarketSource,
   type Observation,
   type ObservationInput,
@@ -96,6 +97,7 @@ async function loadSqlite(): Promise<SqliteModule> {
 }
 
 export type IntelligenceStore = {
+  listCategories(): Promise<MarketCategoryInfo[]>;
   listProviders(category?: MarketCategory): Promise<ProviderSummary[]>;
   getProvider(id: string): Promise<ProviderDetail | null>;
   createProvider(input: ProviderInput): Promise<ProviderDetail>;
@@ -157,14 +159,25 @@ function nullableInt(row: Row, key: string): number | null {
   return typeof value === "number" && Number.isInteger(value) ? value : null;
 }
 
+function nullableReal(row: Row, key: string): number | null {
+  const value = row[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
 function toSourceKind(value: string): SourceKind {
   if (value === "manual" || value === "feed") return value;
   throw new Error(`Unknown market source kind in database: ${value}`);
 }
 
 function toMarketCategory(value: string): MarketCategory {
-  if (isMarketCategory(value)) return value;
-  throw new Error(`Unknown market category in database: ${value}`);
+  return value;
+}
+
+function assertCategoryExists(db: DatabaseSync, slug: string): void {
+  const row = db.prepare("SELECT slug FROM market_category WHERE slug = ?").get(slug);
+  if (row === undefined) {
+    throw new Error(`Unknown market category: ${slug}`);
+  }
 }
 
 function toPricingModel(value: string): PricingModel {
@@ -201,6 +214,16 @@ function toProviderSummary(row: Row): ProviderSummary {
     category: toMarketCategory(text(row, "category")),
     website: nullableText(row, "website"),
     description: nullableText(row, "description"),
+    marketplace: nullableText(row, "marketplace"),
+    profileUrl: nullableText(row, "profile_url"),
+    displayName: nullableText(row, "display_name"),
+    country: nullableText(row, "country"),
+    publicRating: nullableReal(row, "public_rating"),
+    reviewCount: nullableInt(row, "review_count"),
+    totalCompletedOrders: nullableInt(row, "total_completed_orders"),
+    publishedSkills: toStringArray(text(row, "published_skills_json")),
+    profileDescription: nullableText(row, "profile_description"),
+    responseTime: nullableText(row, "response_time"),
     opportunityScore: nullableInt(row, "opportunity_score"),
     opportunityRationale: nullableText(row, "opportunity_rationale"),
     opportunityConfidence: toOpportunityConfidence(nullableText(row, "opportunity_confidence")),
@@ -213,6 +236,16 @@ function toProviderSummary(row: Row): ProviderSummary {
   };
 }
 
+function toStringArray(value: string): string[] {
+  try {
+    const parsed = JSON.parse(value);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((entry): entry is string => typeof entry === "string").map((entry) => entry.trim()).filter((entry) => entry.length > 0);
+  } catch {
+    return [];
+  }
+}
+
 function toService(row: Row): Service {
   return {
     id: text(row, "id"),
@@ -222,6 +255,11 @@ function toService(row: Row): Service {
     pricingModel: toPricingModel(text(row, "pricing_model")),
     priceNote: nullableText(row, "price_note"),
     url: nullableText(row, "url"),
+    deliverables: toStringArray(text(row, "deliverables_json")),
+    technologies: toStringArray(text(row, "technologies_json")),
+    integrations: toStringArray(text(row, "integrations_json")),
+    categorySlug: nullableText(row, "category_slug"),
+    publishedPrices: toStringArray(text(row, "published_prices_json")),
     createdAt: text(row, "created_at"),
     updatedAt: text(row, "updated_at"),
     source: toSource(row),
@@ -251,12 +289,18 @@ function isUniqueViolation(error: unknown): boolean {
   return errcode === 1555 || errcode === 2067;
 }
 
+const PROVIDER_SELECT = `
+  p.id, p.name, p.category, p.website, p.description,
+  p.marketplace, p.profile_url, p.display_name, p.country, p.public_rating, p.review_count,
+  p.total_completed_orders, p.published_skills_json, p.profile_description, p.response_time,
+  p.opportunity_score, p.opportunity_rationale, p.opportunity_confidence, p.opportunity_status,
+  p.created_at, p.updated_at, p.last_observed_at,
+  ms.id AS source_id, ms.kind AS source_kind, ms.name AS source_name, ms.url AS source_url, ms.retrieved_at AS source_retrieved_at,
+  (SELECT COUNT(*) FROM service s WHERE s.provider_id = p.id) AS service_count
+`;
+
 const LIST_PROVIDERS_SQL = `
-  SELECT p.id, p.name, p.category, p.website, p.description,
-         p.opportunity_score, p.opportunity_rationale, p.opportunity_confidence, p.opportunity_status,
-         p.created_at, p.updated_at, p.last_observed_at,
-         ms.id AS source_id, ms.kind AS source_kind, ms.name AS source_name, ms.url AS source_url, ms.retrieved_at AS source_retrieved_at,
-         (SELECT COUNT(*) FROM service s WHERE s.provider_id = p.id) AS service_count
+  SELECT ${PROVIDER_SELECT}
   FROM provider p
   JOIN market_source ms ON ms.id = p.source_id
   WHERE (? IS NULL OR p.category = ?)
@@ -264,18 +308,16 @@ const LIST_PROVIDERS_SQL = `
 `;
 
 const GET_PROVIDER_SQL = `
-  SELECT p.id, p.name, p.category, p.website, p.description,
-         p.opportunity_score, p.opportunity_rationale, p.opportunity_confidence, p.opportunity_status,
-         p.created_at, p.updated_at, p.last_observed_at,
-         ms.id AS source_id, ms.kind AS source_kind, ms.name AS source_name, ms.url AS source_url, ms.retrieved_at AS source_retrieved_at,
-         (SELECT COUNT(*) FROM service s WHERE s.provider_id = p.id) AS service_count
+  SELECT ${PROVIDER_SELECT}
   FROM provider p
   JOIN market_source ms ON ms.id = p.source_id
   WHERE p.id = ?
 `;
 
 const LIST_SERVICES_SQL = `
-  SELECT s.id, s.provider_id, s.name, s.description, s.pricing_model, s.price_note, s.url, s.created_at, s.updated_at,
+  SELECT s.id, s.provider_id, s.name, s.description, s.pricing_model, s.price_note, s.url,
+         s.deliverables_json, s.technologies_json, s.integrations_json, s.category_slug, s.published_prices_json,
+         s.created_at, s.updated_at,
          ms.id AS source_id, ms.kind AS source_kind, ms.name AS source_name, ms.url AS source_url, ms.retrieved_at AS source_retrieved_at
   FROM service s
   JOIN market_source ms ON ms.id = s.source_id
@@ -292,8 +334,22 @@ const LIST_OBSERVATIONS_SQL = `
   ORDER BY o.observed_at DESC, o.id DESC
 `;
 
-const INSERT_PROVIDER_SQL = "INSERT INTO provider (id, name, category, website, description, source_id, created_at, updated_at, last_observed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
-const INSERT_SERVICE_SQL = "INSERT INTO service (id, provider_id, name, description, pricing_model, price_note, url, source_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+const INSERT_PROVIDER_SQL = `
+  INSERT INTO provider (
+    id, name, category, website, description,
+    marketplace, profile_url, display_name, country, public_rating, review_count, total_completed_orders,
+    published_skills_json, profile_description, response_time,
+    opportunity_score, opportunity_rationale, opportunity_confidence, opportunity_status,
+    source_id, created_at, updated_at, last_observed_at
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`;
+const INSERT_SERVICE_SQL = `
+  INSERT INTO service (
+    id, provider_id, name, description, pricing_model, price_note, url,
+    deliverables_json, technologies_json, integrations_json, category_slug, published_prices_json,
+    source_id, created_at, updated_at
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`;
 const INSERT_OBSERVATION_SQL = "INSERT INTO observation (id, provider_id, service_id, field, value, source_id, observed_at) VALUES (?, ?, ?, ?, ?, ?, ?)";
 const INSERT_SOURCE_SQL = "INSERT INTO market_source (id, kind, name, url, retrieved_at) VALUES (?, ?, ?, ?, ?)";
 const FIND_SOURCE_SQL = "SELECT id FROM market_source WHERE kind = ? AND name = ? AND ((url IS NULL AND ? IS NULL) OR url = ?)";
@@ -308,6 +364,15 @@ const PROVIDER_FIELD_UPDATES: Record<ProviderObservableField, string> = {
   category: "UPDATE provider SET category = ?, updated_at = ?, last_observed_at = ? WHERE id = ?",
   website: "UPDATE provider SET website = ?, updated_at = ?, last_observed_at = ? WHERE id = ?",
   description: "UPDATE provider SET description = ?, updated_at = ?, last_observed_at = ? WHERE id = ?",
+  marketplace: "UPDATE provider SET marketplace = ?, updated_at = ?, last_observed_at = ? WHERE id = ?",
+  profileUrl: "UPDATE provider SET profile_url = ?, updated_at = ?, last_observed_at = ? WHERE id = ?",
+  displayName: "UPDATE provider SET display_name = ?, updated_at = ?, last_observed_at = ? WHERE id = ?",
+  country: "UPDATE provider SET country = ?, updated_at = ?, last_observed_at = ? WHERE id = ?",
+  publicRating: "UPDATE provider SET public_rating = ?, updated_at = ?, last_observed_at = ? WHERE id = ?",
+  reviewCount: "UPDATE provider SET review_count = ?, updated_at = ?, last_observed_at = ? WHERE id = ?",
+  totalCompletedOrders: "UPDATE provider SET total_completed_orders = ?, updated_at = ?, last_observed_at = ? WHERE id = ?",
+  profileDescription: "UPDATE provider SET profile_description = ?, updated_at = ?, last_observed_at = ? WHERE id = ?",
+  responseTime: "UPDATE provider SET response_time = ?, updated_at = ?, last_observed_at = ? WHERE id = ?",
   opportunityScore: "UPDATE provider SET opportunity_score = ?, updated_at = ?, last_observed_at = ? WHERE id = ?",
   opportunityRationale: "UPDATE provider SET opportunity_rationale = ?, updated_at = ?, last_observed_at = ? WHERE id = ?",
   opportunityConfidence: "UPDATE provider SET opportunity_confidence = ?, updated_at = ?, last_observed_at = ? WHERE id = ?",
@@ -360,13 +425,33 @@ function requireProviderDetail(db: DatabaseSync, id: string): ProviderDetail {
   return detail;
 }
 
+function insertProviderObservationRow(db: DatabaseSync, providerId: string, field: string, value: string, sourceId: string, observedAt: string): void {
+  db.prepare(INSERT_OBSERVATION_SQL).run(randomUUID(), providerId, null, field, value, sourceId, observedAt);
+}
+
 function insertProviderObservations(db: DatabaseSync, providerId: string, sourceId: string, createdAt: string, input: ProviderInput): void {
-  db.prepare(INSERT_OBSERVATION_SQL).run(randomUUID(), providerId, null, "category", input.category, sourceId, createdAt);
-  if (input.website !== null) {
-    db.prepare(INSERT_OBSERVATION_SQL).run(randomUUID(), providerId, null, "website", input.website, sourceId, createdAt);
+  insertProviderObservationRow(db, providerId, "category", input.category, sourceId, createdAt);
+  const optional: Array<[ProviderObservableField, string | null | undefined]> = [
+    ["website", input.website],
+    ["description", input.description],
+    ["marketplace", input.marketplace],
+    ["profileUrl", input.profileUrl],
+    ["displayName", input.displayName],
+    ["country", input.country],
+    ["profileDescription", input.profileDescription],
+    ["responseTime", input.responseTime],
+  ];
+  for (const [field, value] of optional) {
+    if (value !== null && value !== undefined) insertProviderObservationRow(db, providerId, field, value, sourceId, createdAt);
   }
-  if (input.description !== null) {
-    db.prepare(INSERT_OBSERVATION_SQL).run(randomUUID(), providerId, null, "description", input.description, sourceId, createdAt);
+  if (input.publicRating !== null && input.publicRating !== undefined) {
+    insertProviderObservationRow(db, providerId, "publicRating", String(input.publicRating), sourceId, createdAt);
+  }
+  if (input.reviewCount !== null && input.reviewCount !== undefined) {
+    insertProviderObservationRow(db, providerId, "reviewCount", String(input.reviewCount), sourceId, createdAt);
+  }
+  if (input.totalCompletedOrders !== null && input.totalCompletedOrders !== undefined) {
+    insertProviderObservationRow(db, providerId, "totalCompletedOrders", String(input.totalCompletedOrders), sourceId, createdAt);
   }
 }
 
@@ -374,10 +459,16 @@ function insertProvider(db: DatabaseSync, input: ProviderInput): string {
   const id = randomUUID();
   const createdAt = nowIso();
   inTransaction(db, () => {
+    assertCategoryExists(db, input.category);
     const sourceId = resolveSource(db, input.source);
     try {
       db.prepare(INSERT_PROVIDER_SQL).run(
-        id, input.name, input.category, input.website, input.description, sourceId, createdAt, createdAt, createdAt,
+        id, input.name, input.category, input.website ?? null, input.description ?? null,
+        input.marketplace ?? null, input.profileUrl ?? null, input.displayName ?? null, input.country ?? null,
+        input.publicRating ?? null, input.reviewCount ?? null, input.totalCompletedOrders ?? null,
+        JSON.stringify(input.publishedSkills ?? []), input.profileDescription ?? null, input.responseTime ?? null,
+        null, null, null, null,
+        sourceId, createdAt, createdAt, createdAt,
       );
     } catch (error) {
       if (isUniqueViolation(error)) throw new DuplicateRecordError(`A provider named "${input.name}" is already captured.`);
@@ -388,20 +479,34 @@ function insertProvider(db: DatabaseSync, input: ProviderInput): string {
   return id;
 }
 
-function providerObservationValue(field: ProviderObservableField, value: string): string | number {
-  if (field !== "opportunityScore") return value;
-  const parsed = Number(value);
-  if (!Number.isInteger(parsed) || parsed < 0 || parsed > 100) {
-    throw new Error("Opportunity score must be an integer between 0 and 100");
+function providerObservationValue(db: DatabaseSync, field: ProviderObservableField, value: string): string | number {
+  if (field === "category") {
+    assertCategoryExists(db, value);
+    return value;
   }
-  return parsed;
+  if (field === "opportunityScore") {
+    const parsed = Number(value);
+    if (!Number.isInteger(parsed) || parsed < 0 || parsed > 100) throw new Error("Opportunity score must be an integer between 0 and 100");
+    return parsed;
+  }
+  if (field === "publicRating") {
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed) || parsed < 0 || parsed > 5) throw new Error("Public rating must be a number between 0 and 5");
+    return parsed;
+  }
+  if (field === "reviewCount" || field === "totalCompletedOrders") {
+    const parsed = Number(value);
+    if (!Number.isInteger(parsed) || parsed < 0) throw new Error(`${field} must be a non-negative integer`);
+    return parsed;
+  }
+  return value;
 }
 
 function insertProviderObservation(db: DatabaseSync, providerId: string, input: ObservationInput): void {
   const observedAt = nowIso();
-  const boundValue = providerObservationValue(input.field, input.value);
   inTransaction(db, () => {
     requireProviderRow(db, providerId);
+    const boundValue = providerObservationValue(db, input.field, input.value);
     const sourceId = resolveSource(db, input.source);
     db.prepare(PROVIDER_FIELD_UPDATES[input.field]).run(boundValue, observedAt, observedAt, providerId);
     db.prepare(INSERT_OBSERVATION_SQL).run(randomUUID(), providerId, null, input.field, input.value, sourceId, observedAt);
@@ -413,11 +518,18 @@ function insertService(db: DatabaseSync, providerId: string, input: ServiceInput
   const createdAt = nowIso();
   inTransaction(db, () => {
     requireProviderRow(db, providerId);
+    if (input.categorySlug) assertCategoryExists(db, input.categorySlug);
     const sourceId = resolveSource(db, input.source);
     try {
       db.prepare(INSERT_SERVICE_SQL).run(
-        id, providerId, input.name, input.description, input.pricingModel,
-        input.priceNote, input.url, sourceId, createdAt, createdAt,
+        id, providerId, input.name, input.description ?? null, input.pricingModel,
+        input.priceNote ?? null, input.url ?? null,
+        JSON.stringify(input.deliverables ?? []),
+        JSON.stringify(input.technologies ?? []),
+        JSON.stringify(input.integrations ?? []),
+        input.categorySlug ?? null,
+        JSON.stringify(input.publishedPrices ?? []),
+        sourceId, createdAt, createdAt,
       );
     } catch (error) {
       if (isUniqueViolation(error)) {
@@ -511,13 +623,7 @@ function readWorkspaceSummary(db: DatabaseSync): WorkspaceSummary {
 }
 
 function toTags(value: string): string[] {
-  try {
-    const parsed = JSON.parse(value);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((entry): entry is string => typeof entry === "string").map((entry) => entry.trim()).filter((entry) => entry.length > 0);
-  } catch {
-    return [];
-  }
+  return toStringArray(value);
 }
 
 function toAutomationRecipe(row: Row): AutomationRecipe {
@@ -552,8 +658,18 @@ function insertAutomationRecipe(db: DatabaseSync, input: AutomationRecipeInput):
   return toAutomationRecipe(row);
 }
 
+function readCategories(db: DatabaseSync): MarketCategoryInfo[] {
+  return db.prepare("SELECT slug, name, description, sort_order FROM market_category ORDER BY sort_order, name COLLATE NOCASE").all().map((row) => ({
+    slug: text(row, "slug"),
+    name: text(row, "name"),
+    description: nullableText(row, "description"),
+    sortOrder: int(row, "sort_order"),
+  }));
+}
+
 function buildStore(db: DatabaseSync): IntelligenceStore {
   return {
+    listCategories: async () => readCategories(db),
     listProviders: async (category) => {
       const filter = category ?? null;
       return db.prepare(LIST_PROVIDERS_SQL).all(filter, filter).map((row) => toProviderSummary(row));

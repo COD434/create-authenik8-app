@@ -7,7 +7,7 @@ import vm from "node:vm";
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MARKET_CATEGORIES } from "../src/intelligence/types.js";
+import { DEFAULT_MARKET_CATEGORIES } from "../src/intelligence/types.js";
 
 // Loads the real Studio page and classic scripts so the Market intelligence
 // dialog is tested as wired: open/close focus, list and detail rendering with
@@ -44,7 +44,7 @@ const source = {
 const providerSummary = {
   id: "p-1",
   name: "Stripe",
-  category: "payments",
+  category: "crm-and-sales-automation",
   website: "https://stripe.com",
   description: "Card payments API",
   opportunityScore: 82,
@@ -89,7 +89,7 @@ const providerDetail = {
       subjectType: "provider",
       subjectId: "p-1",
       field: "category",
-      value: "payments",
+      value: "crm-and-sales-automation",
       observedAt: "2026-01-01T00:00:00.000Z",
       source,
     },
@@ -117,7 +117,7 @@ beforeAll(async () => {
     if (init?.method === "POST" && url === "/api/intelligence/providers") {
       return jsonResponse(201, { provider: providerSummary });
     }
-    if (url === "/api/intelligence/categories") return jsonResponse(200, { categories: [...MARKET_CATEGORIES] });
+    if (url === "/api/intelligence/categories") return jsonResponse(200, { categories: DEFAULT_MARKET_CATEGORIES.map((slug) => ({ slug, name: slug, description: null, sortOrder: 0 })) });
     if (url === "/api/intelligence/summary") {
       return jsonResponse(200, {
         summary: {
@@ -125,7 +125,7 @@ beforeAll(async () => {
           serviceCount: 1,
           scoredCount: 1,
           averageScore: 82,
-          byCategory: [{ category: "payments", count: 1 }],
+          byCategory: [{ category: "crm-and-sales-automation", count: 1 }],
           byStatus: [{ status: "pursuing", count: 1 }],
           topOpportunities: [providerSummary],
           recentObservations: providerDetail.observations,
@@ -252,7 +252,7 @@ describe("Market intelligence dialog", () => {
     await scriptFn("refreshIntelligence")();
     (document.getElementById("intelligence-capture-toggle") as HTMLButtonElement).click();
     (document.getElementById("intelligence-name") as HTMLInputElement).value = "Stripe";
-    (document.getElementById("intelligence-provider-category") as HTMLSelectElement).value = "payments";
+    (document.getElementById("intelligence-provider-category") as HTMLSelectElement).value = "crm-and-sales-automation";
     (document.getElementById("intelligence-source-name") as HTMLInputElement).value = "Pricing page";
 
     const form = document.getElementById("intelligence-capture") as HTMLFormElement;
@@ -267,7 +267,7 @@ describe("Market intelligence dialog", () => {
     expect(post?.url).toBe("/api/intelligence/providers");
     expect(JSON.parse(String(post?.init?.body))).toEqual({
       name: "Stripe",
-      category: "payments",
+      category: "crm-and-sales-automation",
       website: null,
       description: null,
       source: { kind: "manual", name: "Pricing page", url: null },

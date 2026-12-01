@@ -7,21 +7,26 @@
  */
 
 /**
- * The six research categories. Extending the list is a schema change too:
- * `provider.category` carries a CHECK constraint that mirrors this array
- * (schema migration 1), so add the value here and in a new forward-only
- * migration together.
+ * Seeded spec categories (ADR-0006). Categories are extensible in the database;
+ * the API returns the live list. These defaults seed the DB and provide labels.
  */
-export const MARKET_CATEGORIES = [
-  "ai-models",
-  "infrastructure",
-  "payments",
-  "analytics",
-  "developer-tools",
-  "commerce",
+export const DEFAULT_MARKET_CATEGORIES = [
+  "business-workflow-automation",
+  "ai-agents-and-chatbots",
+  "crm-and-sales-automation",
+  "marketing-automation",
+  "data-and-research-automation",
+  "custom-ai-applications",
 ] as const;
 
-export type MarketCategory = (typeof MARKET_CATEGORIES)[number];
+export type MarketCategory = string;
+
+export type MarketCategoryInfo = {
+  slug: string;
+  name: string;
+  description: string | null;
+  sortOrder: number;
+};
 
 /** How a service is priced, as a constrained string (A8-DATA-10). */
 export const PRICING_MODELS = [
@@ -58,6 +63,15 @@ export const PROVIDER_OBSERVABLE_FIELDS = [
   "category",
   "website",
   "description",
+  "marketplace",
+  "profileUrl",
+  "displayName",
+  "country",
+  "publicRating",
+  "reviewCount",
+  "totalCompletedOrders",
+  "profileDescription",
+  "responseTime",
   "opportunityScore",
   "opportunityRationale",
   "opportunityConfidence",
@@ -67,7 +81,7 @@ export const PROVIDER_OBSERVABLE_FIELDS = [
 export type ProviderObservableField = (typeof PROVIDER_OBSERVABLE_FIELDS)[number];
 
 export function isMarketCategory(value: string): value is MarketCategory {
-  return (MARKET_CATEGORIES as readonly string[]).includes(value);
+  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
 }
 
 export function isPricingModel(value: string): value is PricingModel {
@@ -98,6 +112,16 @@ export type ProviderSummary = {
   category: MarketCategory;
   website: string | null;
   description: string | null;
+  marketplace: string | null;
+  profileUrl: string | null;
+  displayName: string | null;
+  country: string | null;
+  publicRating: number | null;
+  reviewCount: number | null;
+  totalCompletedOrders: number | null;
+  publishedSkills: string[];
+  profileDescription: string | null;
+  responseTime: string | null;
   /** Phase 2 opportunity assessment (all nullable until scored). */
   opportunityScore: number | null;
   opportunityRationale: string | null;
@@ -120,6 +144,11 @@ export type Service = {
   pricingModel: PricingModel;
   priceNote: string | null;
   url: string | null;
+  deliverables: string[];
+  technologies: string[];
+  integrations: string[];
+  categorySlug: string | null;
+  publishedPrices: string[];
   createdAt: string;
   updatedAt: string;
   source: MarketSource;
@@ -154,6 +183,16 @@ export type ProviderInput = {
   category: MarketCategory;
   website: string | null;
   description: string | null;
+  marketplace?: string | null;
+  profileUrl?: string | null;
+  displayName?: string | null;
+  country?: string | null;
+  publicRating?: number | null;
+  reviewCount?: number | null;
+  totalCompletedOrders?: number | null;
+  publishedSkills?: string[];
+  profileDescription?: string | null;
+  responseTime?: string | null;
   source: SourceInput;
 };
 
@@ -163,6 +202,11 @@ export type ServiceInput = {
   pricingModel: PricingModel;
   priceNote: string | null;
   url: string | null;
+  deliverables?: string[];
+  technologies?: string[];
+  integrations?: string[];
+  categorySlug?: string | null;
+  publishedPrices?: string[];
   source: SourceInput;
 };
 

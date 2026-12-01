@@ -8,10 +8,8 @@ import {
   withIntelligenceStore,
 } from "../intelligence/store.js";
 import {
-  isMarketCategory,
   isOpportunityConfidence,
   isOpportunityStatus,
-  MARKET_CATEGORIES,
   OPPORTUNITY_CONFIDENCES,
   OPPORTUNITY_STATUSES,
   PRICING_MODELS,
@@ -49,11 +47,23 @@ const sourceSchema = z.object({
   url: httpUrlSchema.nullish(),
 });
 
+const categorySlugSchema = z.string().trim().min(1).max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Invalid category slug");
+
 const createProviderSchema = z.object({
   name: z.string().trim().min(1).max(120),
-  category: z.enum(MARKET_CATEGORIES),
+  category: categorySlugSchema,
   website: httpUrlSchema.nullish(),
   description: z.string().trim().max(4000).nullish(),
+  marketplace: z.string().trim().max(120).nullish(),
+  profileUrl: httpUrlSchema.nullish(),
+  displayName: z.string().trim().max(120).nullish(),
+  country: z.string().trim().max(120).nullish(),
+  publicRating: z.number().min(0).max(5).nullish(),
+  reviewCount: z.number().int().min(0).nullish(),
+  totalCompletedOrders: z.number().int().min(0).nullish(),
+  publishedSkills: z.array(z.string().trim().min(1).max(80)).max(50).optional(),
+  profileDescription: z.string().trim().max(4000).nullish(),
+  responseTime: z.string().trim().max(120).nullish(),
   source: sourceSchema,
 });
 
@@ -69,6 +79,11 @@ const createServiceSchema = z.object({
   pricingModel: z.enum(PRICING_MODELS),
   priceNote: z.string().trim().max(1000).nullish(),
   url: httpUrlSchema.nullish(),
+  deliverables: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
+  technologies: z.array(z.string().trim().min(1).max(80)).max(50).optional(),
+  integrations: z.array(z.string().trim().min(1).max(80)).max(50).optional(),
+  categorySlug: categorySlugSchema.nullish(),
+  publishedPrices: z.array(z.string().trim().min(1).max(120)).max(20).optional(),
   source: sourceSchema,
 });
 
@@ -139,7 +154,8 @@ function methodNotAllowed(ctx: RouteContext): void {
 
 async function handleCategories(ctx: RouteContext): Promise<void> {
   if (ctx.req.method !== "GET") { methodNotAllowed(ctx); return; }
-  sendJson(ctx.res, 200, { categories: MARKET_CATEGORIES });
+  const categories = await withIntelligenceStore(ctx.deps.sandboxRoot, (store) => store.listCategories());
+  sendJson(ctx.res, 200, { categories });
 }
 
 async function handleSources(ctx: RouteContext): Promise<void> {
@@ -198,14 +214,21 @@ async function handleAutomationDetail(ctx: RouteContext, recipeId: string): Prom
 
 async function handleListProviders(ctx: RouteContext): Promise<void> {
   const category = ctx.url.searchParams.get("category");
-  if (category !== null && !isMarketCategory(category)) {
+  if (category !== null && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(category)) {
     sendJson(ctx.res, 400, { error: "Unknown category" });
     return;
   }
-  const providers = await withIntelligenceStore(
-    ctx.deps.sandboxRoot,
-    (store) => store.listProviders(category === null ? undefined : category),
-  );
+  const providers = await withIntelligenceStore(ctx.deps.sandboxRoot, async (store) => {
+    if (category !== null) {
+      const known = await store.listCategories();
+      if (!known.some((entry) => entry.slug === category)) return null;
+    }
+    return store.listProviders(category === null ? undefined : category);
+  });
+  if (providers === null) {
+    sendJson(ctx.res, 400, { error: "Unknown category" });
+    return;
+  }
   sendJson(ctx.res, 200, { providers });
 }
 
@@ -219,6 +242,16 @@ async function handleCreateProvider(ctx: RouteContext): Promise<void> {
     category: parsed.data.category,
     website: parsed.data.website ?? null,
     description: parsed.data.description ?? null,
+    marketplace: parsed.data.marketplace ?? null,
+    profileUrl: parsed.data.profileUrl ?? null,
+    displayName: parsed.data.displayName ?? null,
+    country: parsed.data.country ?? null,
+    publicRating: parsed.data.publicRating ?? null,
+    reviewCount: parsed.data.reviewCount ?? null,
+    totalCompletedOrders: parsed.data.totalCompletedOrders ?? null,
+    publishedSkills: parsed.data.publishedSkills ?? [],
+    profileDescription: parsed.data.profileDescription ?? null,
+    responseTime: parsed.data.responseTime ?? null,
     source: toSourceInput(parsed.data.source),
   }));
   sendJson(ctx.res, 201, { provider });
@@ -231,7 +264,7 @@ async function handleProviders(ctx: RouteContext): Promise<void> {
 }
 
 function validateObservationValue(field: string, value: string): string | null {
-  if (field === "category" && !isMarketCategory(value)) return "Category must be one of the known categories";
+  if (field === "category" && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)) return "Category must be a valid slug";
   if (field === "opportunityConfidence" && !isOpportunityConfidence(value)) {
     return `Confidence must be one of: ${OPPORTUNITY_CONFIDENCES.join(", ")}`;
   }
@@ -241,6 +274,14 @@ function validateObservationValue(field: string, value: string): string | null {
   if (field === "opportunityScore") {
     const parsed = Number(value);
     if (!Number.isInteger(parsed) || parsed < 0 || parsed > 100) return "Score must be an integer between 0 and 100";
+  }
+  if (field === "publicRating") {
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed) || parsed < 0 || parsed > 5) return "Public rating must be a number between 0 and 5";
+  }
+  if (field === "reviewCount" || field === "totalCompletedOrders") {
+    const parsed = Number(value);
+    if (!Number.isInteger(parsed) || parsed < 0) return `${field} must be a non-negative integer`;
   }
   return null;
 }
@@ -273,6 +314,11 @@ async function handleService(ctx: RouteContext, providerId: string): Promise<voi
     pricingModel: parsed.data.pricingModel,
     priceNote: parsed.data.priceNote ?? null,
     url: parsed.data.url ?? null,
+    deliverables: parsed.data.deliverables ?? [],
+    technologies: parsed.data.technologies ?? [],
+    integrations: parsed.data.integrations ?? [],
+    categorySlug: parsed.data.categorySlug ?? null,
+    publishedPrices: parsed.data.publishedPrices ?? [],
     source: toSourceInput(parsed.data.source),
   }));
   sendJson(ctx.res, 201, { service });

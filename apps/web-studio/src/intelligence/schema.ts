@@ -12,7 +12,9 @@ import type { DatabaseSync } from "node:sqlite";
  * drift apart silently.
  */
 
-const MIGRATIONS: readonly string[] = [
+type MigrationStep = string | ((db: DatabaseSync) => void);
+
+const MIGRATIONS: readonly MigrationStep[] = [
   `
   CREATE TABLE market_source (
     id TEXT PRIMARY KEY,
@@ -89,6 +91,112 @@ const MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX idx_automation_recipe_name ON automation_recipe (name);
   `,
+  (db) => {
+    // Phase 6/spec alignment: extensible categories + richer provider/service
+    // fields. Rebuild provider to remove the rigid category CHECK (SQLite).
+    db.exec("PRAGMA foreign_keys=OFF");
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS market_category (
+          slug TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          description TEXT,
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL
+        );
+      `);
+      const seed = db.prepare(
+        "INSERT OR IGNORE INTO market_category (slug, name, description, sort_order, created_at) VALUES (?, ?, ?, ?, ?)",
+      );
+      const seededAt = new Date().toISOString();
+      const categories: Array<[string, string, string, number]> = [
+        ["business-workflow-automation", "Business workflow automation", "n8n, Make, Zapier, Python automation, API integrations, document processing, automated reporting", 1],
+        ["ai-agents-and-chatbots", "AI agents and chatbots", "Customer support agents, WhatsApp assistants, website chatbots, RAG applications, knowledge-base assistants, lead qualification agents", 2],
+        ["crm-and-sales-automation", "CRM and sales automation", "HubSpot, GoHighLevel, Zoho, lead capture, enrichment, automated follow-ups, appointment scheduling", 3],
+        ["marketing-automation", "Marketing automation", "Email automation, social media workflows, content generation, campaign reporting, marketing analytics", 4],
+        ["data-and-research-automation", "Data and research automation", "Web scraping, data extraction, competitor monitoring, data pipelines, research agents, automated reporting", 5],
+        ["custom-ai-applications", "Custom AI applications", "Internal business applications, AI-powered SaaS, API integrations, operational dashboards, custom AI tools", 6],
+      ];
+      for (const [slug, name, description, sortOrder] of categories) {
+        seed.run(slug, name, description, sortOrder, seededAt);
+      }
+
+      db.exec(`
+        CREATE TABLE provider_new (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+          category TEXT NOT NULL REFERENCES market_category (slug),
+          website TEXT,
+          description TEXT,
+          marketplace TEXT,
+          profile_url TEXT,
+          display_name TEXT,
+          country TEXT,
+          public_rating REAL,
+          review_count INTEGER,
+          total_completed_orders INTEGER,
+          published_skills_json TEXT,
+          profile_description TEXT,
+          response_time TEXT,
+          opportunity_score INTEGER CHECK (opportunity_score BETWEEN 0 AND 100),
+          opportunity_rationale TEXT,
+          opportunity_confidence TEXT CHECK (opportunity_confidence IN ('low', 'medium', 'high')),
+          opportunity_status TEXT CHECK (opportunity_status IN ('unscored', 'watching', 'qualified', 'pursuing', 'parked')),
+          source_id TEXT NOT NULL REFERENCES market_source (id),
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          last_observed_at TEXT NOT NULL
+        );
+      `);
+      db.exec(`
+        INSERT INTO provider_new (
+          id, name, category, website, description,
+          marketplace, profile_url, display_name, country, public_rating, review_count, total_completed_orders,
+          published_skills_json, profile_description, response_time,
+          opportunity_score, opportunity_rationale, opportunity_confidence, opportunity_status,
+          source_id, created_at, updated_at, last_observed_at
+        )
+        SELECT
+          id, name,
+          CASE category
+            WHEN 'ai-models' THEN 'ai-agents-and-chatbots'
+            WHEN 'infrastructure' THEN 'business-workflow-automation'
+            WHEN 'payments' THEN 'crm-and-sales-automation'
+            WHEN 'analytics' THEN 'data-and-research-automation'
+            WHEN 'developer-tools' THEN 'business-workflow-automation'
+            WHEN 'commerce' THEN 'custom-ai-applications'
+            ELSE 'custom-ai-applications'
+          END,
+          website, description,
+          NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+          NULL, NULL, NULL,
+          opportunity_score, opportunity_rationale, opportunity_confidence, opportunity_status,
+          source_id, created_at, updated_at, last_observed_at
+        FROM provider;
+      `);
+      db.exec("DROP TABLE provider");
+      db.exec("ALTER TABLE provider_new RENAME TO provider");
+      db.exec("CREATE INDEX idx_provider_category ON provider (category, name)");
+
+      db.exec("ALTER TABLE service ADD COLUMN deliverables_json TEXT");
+      db.exec("ALTER TABLE service ADD COLUMN technologies_json TEXT");
+      db.exec("ALTER TABLE service ADD COLUMN integrations_json TEXT");
+      db.exec("ALTER TABLE service ADD COLUMN category_slug TEXT REFERENCES market_category (slug)");
+      db.exec("ALTER TABLE service ADD COLUMN published_prices_json TEXT");
+
+      const fkIssues = db.prepare("PRAGMA foreign_key_check").all();
+      if (fkIssues.length > 0) {
+        throw new Error(`Market Intelligence migration v4 left foreign key issues: ${JSON.stringify(fkIssues)}`);
+      }
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    } finally {
+      db.exec("PRAGMA foreign_keys=ON");
+    }
+  },
 ];
 
 /** The schema version this build writes. Mirrors MIGRATIONS.length. */
@@ -116,14 +224,19 @@ export function migrate(db: DatabaseSync): number {
   let version = current;
   for (let index = current; index < MIGRATIONS.length; index++) {
     const step = MIGRATIONS[index]!;
-    db.exec("BEGIN IMMEDIATE");
-    try {
-      db.exec(step);
+    if (typeof step === "function") {
+      step(db);
       db.prepare(VERSION_UPSERT_SQL).run(index + 1);
-      db.exec("COMMIT");
-    } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
+    } else {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        db.exec(step);
+        db.prepare(VERSION_UPSERT_SQL).run(index + 1);
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
     }
     version = index + 1;
   }

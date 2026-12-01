@@ -12,7 +12,7 @@ import {
   setSqliteImporterForTests,
 } from "../src/intelligence/store.js";
 import {
-  MARKET_CATEGORIES,
+  DEFAULT_MARKET_CATEGORIES,
   OPPORTUNITY_CONFIDENCES,
   OPPORTUNITY_STATUSES,
   PRICING_MODELS,
@@ -51,14 +51,14 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
     try {
       const provider = await store.createProvider({
         name: "Stripe",
-        category: "payments",
+        category: "crm-and-sales-automation",
         website: "https://stripe.com",
         description: "Card payments API",
         source,
       });
 
       expect(provider.id).toMatch(/^[0-9a-f-]{36}$/);
-      expect(provider.category).toBe("payments");
+      expect(provider.category).toBe("crm-and-sales-automation");
       expect(provider.serviceCount).toBe(0);
       expect(provider.source).toEqual({
         id: expect.any(String),
@@ -81,14 +81,14 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
     try {
       await store.createProvider({
         name: "Stripe",
-        category: "payments",
+        category: "crm-and-sales-automation",
         website: null,
         description: null,
         source,
       });
       await store.createProvider({
         name: "Vercel",
-        category: "infrastructure",
+        category: "business-workflow-automation",
         website: null,
         description: null,
         source,
@@ -96,9 +96,9 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
 
       const all = await store.listProviders();
       expect(all.map((provider) => provider.name)).toEqual(["Stripe", "Vercel"]);
-      expect((await store.listProviders("payments")).map((provider) => provider.name)).toEqual(["Stripe"]);
-      expect((await store.listProviders("infrastructure")).map((provider) => provider.name)).toEqual(["Vercel"]);
-      expect(await store.listProviders("commerce")).toEqual([]);
+      expect((await store.listProviders("crm-and-sales-automation")).map((provider) => provider.name)).toEqual(["Stripe"]);
+      expect((await store.listProviders("business-workflow-automation")).map((provider) => provider.name)).toEqual(["Vercel"]);
+      expect(await store.listProviders("custom-ai-applications")).toEqual([]);
     } finally {
       store.close();
     }
@@ -109,7 +109,7 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
     try {
       const created = await store.createProvider({
         name: "Acme",
-        category: "analytics",
+        category: "data-and-research-automation",
         website: "https://a.example",
         description: null,
         source,
@@ -136,9 +136,9 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
   it("refuses a second provider with the same name, ignoring case", async () => {
     const store = await openIntelligenceStore(root);
     try {
-      await store.createProvider({ name: "Acme", category: "commerce", website: null, description: null, source });
+      await store.createProvider({ name: "Acme", category: "custom-ai-applications", website: null, description: null, source });
       await expect(
-        store.createProvider({ name: "ACME", category: "commerce", website: null, description: null, source }),
+        store.createProvider({ name: "ACME", category: "custom-ai-applications", website: null, description: null, source }),
       ).rejects.toBeInstanceOf(DuplicateRecordError);
     } finally {
       store.close();
@@ -150,7 +150,7 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
     try {
       const provider = await store.createProvider({
         name: "Stripe",
-        category: "payments",
+        category: "crm-and-sales-automation",
         website: null,
         description: null,
         source,
@@ -215,7 +215,7 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
 
   it("reopens the same file with data and schema version intact", async () => {
     const first = await openIntelligenceStore(root);
-    await first.createProvider({ name: "Stripe", category: "payments", website: null, description: null, source });
+    await first.createProvider({ name: "Stripe", category: "crm-and-sales-automation", website: null, description: null, source });
     first.close();
 
     const second = await openIntelligenceStore(root);
@@ -236,7 +236,7 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
     }
   });
 
-  it("keeps the schema CHECK lists in step with the const arrays", async () => {
+  it("keeps the schema and seeded categories in step with the const arrays", async () => {
     const store = await openIntelligenceStore(root);
     store.close();
 
@@ -247,11 +247,13 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
         const row = db.prepare("SELECT sql FROM sqlite_master WHERE name = ?").get(table);
         return typeof row?.sql === "string" ? row.sql : "";
       };
-      for (const value of MARKET_CATEGORIES) expect(definition("provider")).toContain(`'${value}'`);
       for (const value of PRICING_MODELS) expect(definition("service")).toContain(`'${value}'`);
       for (const value of SOURCE_KINDS) expect(definition("market_source")).toContain(`'${value}'`);
       for (const value of OPPORTUNITY_CONFIDENCES) expect(definition("provider")).toContain(`'${value}'`);
       for (const value of OPPORTUNITY_STATUSES) expect(definition("provider")).toContain(`'${value}'`);
+
+      const seeded = db.prepare("SELECT slug FROM market_category ORDER BY sort_order, slug").all().map((row) => row.slug);
+      expect(seeded).toEqual([...DEFAULT_MARKET_CATEGORIES]);
 
       // The constraint itself, not just the text: an unknown kind must fail.
       expect(() => db.prepare("INSERT INTO market_source (id, kind, name, url, retrieved_at) VALUES (?, ?, ?, ?, ?)")
@@ -264,9 +266,9 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
   it("records opportunity scoring as sourced observations and sorts by score", async () => {
     const store = await openIntelligenceStore(root);
     try {
-      const weak = await store.createProvider({ name: "Weak", category: "analytics", website: null, description: null, source });
-      const strong = await store.createProvider({ name: "Strong", category: "analytics", website: null, description: null, source });
-      const mid = await store.createProvider({ name: "Mid", category: "analytics", website: null, description: null, source });
+      const weak = await store.createProvider({ name: "Weak", category: "data-and-research-automation", website: null, description: null, source });
+      const strong = await store.createProvider({ name: "Strong", category: "data-and-research-automation", website: null, description: null, source });
+      const mid = await store.createProvider({ name: "Mid", category: "data-and-research-automation", website: null, description: null, source });
 
       await store.recordProviderObservation(weak.id, { field: "opportunityScore", value: "20", source });
       await store.recordProviderObservation(weak.id, { field: "opportunityStatus", value: "parked", source });
@@ -285,7 +287,7 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
       expect(scoreHistory).toHaveLength(1);
       expect(scoreHistory[0]?.source.name).toBe("Vendor site");
 
-      const ranked = await store.listProviders("analytics");
+      const ranked = await store.listProviders("data-and-research-automation");
       expect(ranked.map((provider) => provider.name)).toEqual(["Strong", "Mid", "Weak"]);
     } finally {
       store.close();
@@ -295,14 +297,14 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
   it("summarizes workspace intelligence for the business panel", async () => {
     const store = await openIntelligenceStore(root);
     try {
-      const a = await store.createProvider({ name: "Alpha", category: "payments", website: null, description: null, source });
+      const a = await store.createProvider({ name: "Alpha", category: "crm-and-sales-automation", website: null, description: null, source });
       await store.createService(a.id, { name: "API", description: null, pricingModel: "usage-based", priceNote: null, url: null, source });
       await store.recordProviderObservation(a.id, { field: "opportunityScore", value: "70", source });
       await store.recordProviderObservation(a.id, { field: "opportunityStatus", value: "qualified", source });
-      const b = await store.createProvider({ name: "Beta", category: "ai-models", website: null, description: null, source });
+      const b = await store.createProvider({ name: "Beta", category: "ai-agents-and-chatbots", website: null, description: null, source });
       await store.recordProviderObservation(b.id, { field: "opportunityScore", value: "95", source });
       await store.recordProviderObservation(b.id, { field: "opportunityStatus", value: "pursuing", source });
-      await store.createProvider({ name: "Gamma", category: "ai-models", website: null, description: null, source });
+      await store.createProvider({ name: "Gamma", category: "ai-agents-and-chatbots", website: null, description: null, source });
 
       const summary = await store.getWorkspaceSummary();
       expect(summary.providerCount).toBe(3);
@@ -310,7 +312,7 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
       expect(summary.scoredCount).toBe(2);
       expect(summary.averageScore).toBe(82.5);
       expect(summary.topOpportunities.map((provider) => provider.name)).toEqual(["Beta", "Alpha"]);
-      expect(summary.byCategory).toEqual(expect.arrayContaining([{ category: "ai-models", count: 2 }, { category: "payments", count: 1 }]));
+      expect(summary.byCategory).toEqual(expect.arrayContaining([{ category: "ai-agents-and-chatbots", count: 2 }, { category: "crm-and-sales-automation", count: 1 }]));
       expect(summary.byStatus).toEqual(expect.arrayContaining([{ status: "pursuing", count: 1 }, { status: "qualified", count: 1 }, { status: "unscored", count: 1 }]));
       expect(summary.recentObservations.length).toBeGreaterThan(0);
       expect(summary.recentObservations[0]?.source.name).toBe("Vendor site");
@@ -322,10 +324,10 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
   it("lists every source captured so far", async () => {
     const store = await openIntelligenceStore(root);
     try {
-      await store.createProvider({ name: "A", category: "ai-models", website: null, description: null, source });
+      await store.createProvider({ name: "A", category: "ai-agents-and-chatbots", website: null, description: null, source });
       await store.createProvider({
         name: "B",
-        category: "ai-models",
+        category: "ai-agents-and-chatbots",
         website: null,
         description: null,
         source: { kind: "feed", name: "Partner feed", url: null },

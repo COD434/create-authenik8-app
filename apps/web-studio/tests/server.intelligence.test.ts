@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { setSqliteImporterForTests } from "../src/intelligence/store.js";
-import { MARKET_CATEGORIES } from "../src/intelligence/types.js";
+import { DEFAULT_MARKET_CATEGORIES } from "../src/intelligence/types.js";
 import { base, sandbox } from "./support/studio-harness.js";
 
 const source = { kind: "manual", name: "Vendor site", url: "https://example.com/pricing" };
@@ -21,13 +21,14 @@ describe("market intelligence routes", () => {
   it("serves the category list the UI is built from", async () => {
     const res = await fetch(`${base}/api/intelligence/categories`);
     expect(res.status).toBe(200);
-    expect((await res.json()).categories).toEqual([...MARKET_CATEGORIES]);
+    const categories = (await res.json()).categories;
+    expect(categories.map((entry: { slug: string }) => entry.slug)).toEqual([...DEFAULT_MARKET_CATEGORIES]);
   });
 
   it("rejects a capture that cannot say where it came from", async () => {
     const res = await post("/api/intelligence/providers", {
       name: "Sourceless",
-      category: "payments",
+      category: "crm-and-sales-automation",
     });
     expect(res.status).toBe(400);
     expect((await res.json()).error).toContain("source");
@@ -36,7 +37,7 @@ describe("market intelligence routes", () => {
   it("captures, discovers, and inspects a provider with its provenance", async () => {
     const created = await post("/api/intelligence/providers", {
       name: "Stripe",
-      category: "payments",
+      category: "crm-and-sales-automation",
       website: "https://stripe.com",
       description: "Card payments API",
       source,
@@ -56,9 +57,9 @@ describe("market intelligence routes", () => {
     const list = await (await fetch(`${base}/api/intelligence/providers`)).json();
     expect(list.providers.map((entry: { name: string }) => entry.name)).toContain("Stripe");
 
-    const filtered = await (await fetch(`${base}/api/intelligence/providers?category=payments`)).json();
+    const filtered = await (await fetch(`${base}/api/intelligence/providers?category=crm-and-sales-automation`)).json();
     expect(filtered.providers.map((entry: { name: string }) => entry.name)).toEqual(["Stripe"]);
-    expect((await (await fetch(`${base}/api/intelligence/providers?category=commerce`)).json()).providers).toEqual([]);
+    expect((await (await fetch(`${base}/api/intelligence/providers?category=custom-ai-applications`)).json()).providers).toEqual([]);
 
     const detail = await (await fetch(`${base}/api/intelligence/providers/${provider.id}`)).json();
     expect(detail.provider.id).toBe(provider.id);
@@ -72,7 +73,7 @@ describe("market intelligence routes", () => {
   it("records an observation and a service, both with their own source", async () => {
     const created = await post("/api/intelligence/providers", {
       name: "Vercel",
-      category: "infrastructure",
+      category: "business-workflow-automation",
       source,
     });
     const provider = (await created.json()).provider;
@@ -120,14 +121,14 @@ describe("market intelligence routes", () => {
   it("answers 409 for a duplicate capture and 400 for an unknown category", async () => {
     const first = await post("/api/intelligence/providers", {
       name: "Duplicate Probe",
-      category: "analytics",
+      category: "data-and-research-automation",
       source,
     });
     expect(first.status).toBe(201);
 
     const second = await post("/api/intelligence/providers", {
       name: "duplicate probe",
-      category: "analytics",
+      category: "data-and-research-automation",
       source,
     });
     expect(second.status).toBe(409);
@@ -141,7 +142,7 @@ describe("market intelligence routes", () => {
 
     const unsafeUrl = await post("/api/intelligence/providers", {
       name: "Unsafe URL",
-      category: "ai-models",
+      category: "ai-agents-and-chatbots",
       website: "javascript:alert(1)",
       source,
     });
@@ -155,18 +156,18 @@ describe("market intelligence routes", () => {
   it("keeps cross-origin mutations out of the store", async () => {
     const res = await post(
       "/api/intelligence/providers",
-      { name: "Attacker", category: "payments", source },
+      { name: "Attacker", category: "crm-and-sales-automation", source },
       "http://attacker.example",
     );
     expect(res.status).toBe(403);
-    const list = await (await fetch(`${base}/api/intelligence/providers?category=payments`)).json();
+    const list = await (await fetch(`${base}/api/intelligence/providers?category=crm-and-sales-automation`)).json();
     expect(list.providers.map((entry: { name: string }) => entry.name)).not.toContain("Attacker");
   });
 
   it("records an opportunity assessment with validation and source", async () => {
     const created = await post("/api/intelligence/providers", {
       name: "Scored Co",
-      category: "ai-models",
+      category: "ai-agents-and-chatbots",
       source,
     });
     const provider = (await created.json()).provider;
@@ -200,7 +201,7 @@ describe("market intelligence routes", () => {
   it("keeps the database inside the sandbox .authenik8 directory", async () => {
     await post("/api/intelligence/providers", {
       name: "Locality Probe",
-      category: "commerce",
+      category: "custom-ai-applications",
       source,
     });
     const file = await stat(path.join(sandbox, ".authenik8", "market-intelligence.db"));
@@ -231,8 +232,8 @@ describe("market intelligence routes", () => {
   });
 
   it("returns a workspace summary aggregate", async () => {
-    await post("/api/intelligence/providers", { name: "Sum A", category: "payments", source });
-    const created = await post("/api/intelligence/providers", { name: "Sum B", category: "analytics", source });
+    await post("/api/intelligence/providers", { name: "Sum A", category: "crm-and-sales-automation", source });
+    const created = await post("/api/intelligence/providers", { name: "Sum B", category: "data-and-research-automation", source });
     const provider = (await created.json()).provider;
     await post(`/api/intelligence/providers/${provider.id}/observations`, { field: "opportunityScore", value: "88", source });
 
@@ -248,7 +249,7 @@ describe("market intelligence routes", () => {
   it("exports a handoff package without remote execution or secret values", async () => {
     const created = await post("/api/intelligence/providers", {
       name: "Handoff Co",
-      category: "developer-tools",
+      category: "business-workflow-automation",
       description: "Tooling gap",
       source,
     });
@@ -271,7 +272,7 @@ describe("market intelligence routes", () => {
     try {
       const res = await post("/api/intelligence/providers", {
         name: "Unavailable Probe",
-        category: "payments",
+        category: "crm-and-sales-automation",
         source,
       });
       expect(res.status).toBe(503);
