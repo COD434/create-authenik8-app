@@ -10,6 +10,7 @@ import {
 import {
   isOpportunityConfidence,
   isOpportunityStatus,
+  OPPORTUNITY_CLASSIFICATIONS,
   OPPORTUNITY_CONFIDENCES,
   OPPORTUNITY_STATUSES,
   PRICING_MODELS,
@@ -92,6 +93,23 @@ const createAutomationRecipeSchema = z.object({
   description: z.string().trim().max(4000).nullish(),
   prompt: z.string().trim().min(1).max(20_000),
   tags: z.array(z.string().trim().min(1).max(40)).max(12).default([]),
+  source: sourceSchema,
+});
+
+const opportunityFactorSchema = z.object({
+  key: z.string().trim().min(1).max(80),
+  label: z.string().trim().min(1).max(120),
+  value: z.union([z.string().max(500), z.number(), z.null()]),
+  unit: z.string().trim().max(40).optional(),
+  kind: z.enum(["observed", "calculated", "ai", "unverified"]),
+  evidence: z.string().trim().max(500).optional(),
+});
+
+const assessOpportunitySchema = z.object({
+  classification: z.enum(OPPORTUNITY_CLASSIFICATIONS),
+  summary: z.string().trim().max(2000).nullish(),
+  kind: z.enum(["observed", "calculated", "ai", "unverified"]),
+  factors: z.array(opportunityFactorSchema).max(30).optional(),
   source: sourceSchema,
 });
 
@@ -379,11 +397,62 @@ async function handleProviderHandoff(ctx: RouteContext, providerId: string): Pro
   sendJson(ctx.res, 200, { handoff: buildHandoffPackage(provider) });
 }
 
+async function handleOpportunityAssessment(ctx: RouteContext, providerId: string): Promise<void> {
+  if (ctx.req.method !== "POST") { methodNotAllowed(ctx); return; }
+  const body = await readJsonBody(ctx);
+  if (!body.ok) return;
+  const parsed = assessOpportunitySchema.safeParse(body.raw);
+  if (!parsed.success) { sendIssue(ctx, 400, parsed.error); return; }
+  const factors = parsed.data.factors?.map((factor) => ({
+    key: factor.key,
+    label: factor.label,
+    value: factor.value,
+    kind: factor.kind,
+    ...(factor.unit !== undefined ? { unit: factor.unit } : {}),
+    ...(factor.evidence !== undefined ? { evidence: factor.evidence } : {}),
+  }));
+  const provider = await withIntelligenceStore(ctx.deps.sandboxRoot, (store) => store.assessProviderOpportunity(providerId, {
+    classification: parsed.data.classification,
+    summary: parsed.data.summary ?? null,
+    kind: parsed.data.kind,
+    ...(factors ? { factors } : {}),
+    source: toSourceInput(parsed.data.source),
+  }));
+  sendJson(ctx.res, 201, { provider });
+}
+
+async function handleOpportunitySnapshots(ctx: RouteContext, providerId: string): Promise<void> {
+  if (ctx.req.method !== "GET") { methodNotAllowed(ctx); return; }
+  const snapshots = await withIntelligenceStore(ctx.deps.sandboxRoot, (store) => store.listOpportunitySnapshots(providerId));
+  sendJson(ctx.res, 200, { snapshots });
+}
+
+async function dispatchProviderSubroute(ctx: RouteContext, pathname: string): Promise<boolean> {
+  const subroutes: Array<[RegExp, (ctx: RouteContext, id: string) => Promise<void>]> = [
+    [/^\/api\/intelligence\/providers\/([^/]+)\/observations$/, handleObservation],
+    [/^\/api\/intelligence\/providers\/([^/]+)\/services$/, handleService],
+    [/^\/api\/intelligence\/providers\/([^/]+)\/handoff$/, handleProviderHandoff],
+    [/^\/api\/intelligence\/providers\/([^/]+)\/assessment$/, handleOpportunityAssessment],
+    [/^\/api\/intelligence\/providers\/([^/]+)\/snapshots$/, handleOpportunitySnapshots],
+    [/^\/api\/intelligence\/providers\/([^/]+)$/, handleProviderDetail],
+  ];
+  for (const [pattern, handler] of subroutes) {
+    const match = pattern.exec(pathname);
+    if (match === null) continue;
+    const providerId = idFrom(match);
+    if (providerId === null) { sendJson(ctx.res, 400, { error: "Invalid provider id" }); return true; }
+    await handler(ctx, providerId);
+    return true;
+  }
+  return false;
+}
+
 async function dispatchIntelligence(ctx: RouteContext, pathname: string): Promise<void> {
   if (pathname === "/api/intelligence/categories") { await handleCategories(ctx); return; }
   if (pathname === "/api/intelligence/sources") { await handleSources(ctx); return; }
   if (pathname === "/api/intelligence/summary") { await handleSummary(ctx); return; }
   if (pathname === "/api/intelligence/automations") { await handleAutomations(ctx); return; }
+  if (pathname === "/api/intelligence/providers") { await handleProviders(ctx); return; }
   const automationMatch = /^\/api\/intelligence\/automations\/([^/]+)$/.exec(pathname);
   if (automationMatch !== null) {
     const recipeId = idFrom(automationMatch);
@@ -391,40 +460,7 @@ async function dispatchIntelligence(ctx: RouteContext, pathname: string): Promis
     await handleAutomationDetail(ctx, recipeId);
     return;
   }
-  if (pathname === "/api/intelligence/providers") { await handleProviders(ctx); return; }
-
-  const observationMatch = /^\/api\/intelligence\/providers\/([^/]+)\/observations$/.exec(pathname);
-  if (observationMatch !== null) {
-    const providerId = idFrom(observationMatch);
-    if (providerId === null) { sendJson(ctx.res, 400, { error: "Invalid provider id" }); return; }
-    await handleObservation(ctx, providerId);
-    return;
-  }
-
-  const serviceMatch = /^\/api\/intelligence\/providers\/([^/]+)\/services$/.exec(pathname);
-  if (serviceMatch !== null) {
-    const providerId = idFrom(serviceMatch);
-    if (providerId === null) { sendJson(ctx.res, 400, { error: "Invalid provider id" }); return; }
-    await handleService(ctx, providerId);
-    return;
-  }
-
-  const handoffMatch = /^\/api\/intelligence\/providers\/([^/]+)\/handoff$/.exec(pathname);
-  if (handoffMatch !== null) {
-    const providerId = idFrom(handoffMatch);
-    if (providerId === null) { sendJson(ctx.res, 400, { error: "Invalid provider id" }); return; }
-    await handleProviderHandoff(ctx, providerId);
-    return;
-  }
-
-  const providerMatch = /^\/api\/intelligence\/providers\/([^/]+)$/.exec(pathname);
-  if (providerMatch !== null) {
-    const providerId = idFrom(providerMatch);
-    if (providerId === null) { sendJson(ctx.res, 400, { error: "Invalid provider id" }); return; }
-    await handleProviderDetail(ctx, providerId);
-    return;
-  }
-
+  if (await dispatchProviderSubroute(ctx, pathname)) return;
   sendJson(ctx.res, 404, { error: "Not found" });
 }
 

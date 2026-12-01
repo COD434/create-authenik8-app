@@ -340,6 +340,28 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
     }
   });
 
+  it("records opportunity assessments and snapshots with evidence factors", async () => {
+    const store = await openIntelligenceStore(root);
+    try {
+      const provider = await store.createProvider({ name: "Assess Co", category: "data-and-research-automation", website: null, description: null, source });
+      const assessed = await store.assessProviderOpportunity(provider.id, {
+        classification: "EMERGING",
+        summary: "Early signal",
+        kind: "calculated",
+        source,
+      });
+      expect(assessed.opportunityClassification).toBe("EMERGING");
+      expect(assessed.opportunityFactors.length).toBeGreaterThan(0);
+      expect(assessed.opportunityFactors.some((f) => f.kind === "observed" || f.kind === "calculated")).toBe(true);
+      const snapshots = await store.listOpportunitySnapshots(provider.id);
+      expect(snapshots).toHaveLength(1);
+      expect(snapshots[0]?.classification).toBe("EMERGING");
+      expect(snapshots[0]?.source.name).toBe("Vendor site");
+    } finally {
+      store.close();
+    }
+  });
+
   it("stores automation recipes with provenance and supports delete", async () => {
     const store = await openIntelligenceStore(root);
     try {

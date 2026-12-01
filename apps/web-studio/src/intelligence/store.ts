@@ -6,7 +6,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { migrate } from "./schema.js";
 import {
-  isMarketCategory,
+  isOpportunityClassification,
   isOpportunityConfidence,
   isOpportunityStatus,
   isPricingModel,
@@ -17,7 +17,11 @@ import {
   type MarketSource,
   type Observation,
   type ObservationInput,
+  type OpportunityAssessmentInput,
+  type OpportunityClassification,
   type OpportunityConfidence,
+  type OpportunityFactor,
+  type OpportunitySnapshot,
   type OpportunityStatus,
   type PricingModel,
   type ProviderDetail,
@@ -105,6 +109,8 @@ export type IntelligenceStore = {
   createService(providerId: string, input: ServiceInput): Promise<Service>;
   listSources(): Promise<MarketSource[]>;
   getWorkspaceSummary(): Promise<WorkspaceSummary>;
+  assessProviderOpportunity(providerId: string, input: OpportunityAssessmentInput): Promise<ProviderDetail>;
+  listOpportunitySnapshots(providerId: string): Promise<OpportunitySnapshot[]>;
   listAutomationRecipes(): Promise<AutomationRecipe[]>;
   getAutomationRecipe(id: string): Promise<AutomationRecipe | null>;
   createAutomationRecipe(input: AutomationRecipeInput): Promise<AutomationRecipe>;
@@ -197,6 +203,33 @@ function toOpportunityStatus(value: string | null): OpportunityStatus | null {
   throw new Error(`Unknown opportunity status in database: ${value}`);
 }
 
+function toOpportunityClassification(value: string | null): OpportunityClassification | null {
+  if (value === null) return null;
+  if (isOpportunityClassification(value)) return value;
+  throw new Error(`Unknown opportunity classification in database: ${value}`);
+}
+
+function toOpportunityFactors(value: string | null): OpportunityFactor[] {
+  if (value === null) return [];
+  try {
+    const parsed = JSON.parse(value);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((entry) => {
+      if (typeof entry !== "object" || entry === null) return [];
+      const key = typeof entry.key === "string" ? entry.key : "";
+      const label = typeof entry.label === "string" ? entry.label : "";
+      const kind = entry.kind === "observed" || entry.kind === "calculated" || entry.kind === "ai" || entry.kind === "unverified" ? entry.kind : "unverified";
+      if (key.length === 0 || label.length === 0) return [];
+      const valueField = typeof entry.value === "string" || typeof entry.value === "number" || entry.value === null ? entry.value : null;
+      const unit = typeof entry.unit === "string" ? entry.unit : undefined;
+      const evidence = typeof entry.evidence === "string" ? entry.evidence : undefined;
+      return [{ key, label, value: valueField, ...(unit ? { unit } : {}), kind, ...(evidence ? { evidence } : {}) }];
+    });
+  } catch {
+    return [];
+  }
+}
+
 function toSource(row: Row): MarketSource {
   return {
     id: text(row, "source_id"),
@@ -228,6 +261,9 @@ function toProviderSummary(row: Row): ProviderSummary {
     opportunityRationale: nullableText(row, "opportunity_rationale"),
     opportunityConfidence: toOpportunityConfidence(nullableText(row, "opportunity_confidence")),
     opportunityStatus: toOpportunityStatus(nullableText(row, "opportunity_status")),
+    opportunityClassification: toOpportunityClassification(nullableText(row, "opportunity_classification")),
+    opportunityFactors: toOpportunityFactors(nullableText(row, "opportunity_factors_json")),
+    opportunityAssessedAt: nullableText(row, "opportunity_assessed_at"),
     createdAt: text(row, "created_at"),
     updatedAt: text(row, "updated_at"),
     lastObservedAt: text(row, "last_observed_at"),
@@ -294,6 +330,7 @@ const PROVIDER_SELECT = `
   p.marketplace, p.profile_url, p.display_name, p.country, p.public_rating, p.review_count,
   p.total_completed_orders, p.published_skills_json, p.profile_description, p.response_time,
   p.opportunity_score, p.opportunity_rationale, p.opportunity_confidence, p.opportunity_status,
+  p.opportunity_classification, p.opportunity_factors_json, p.opportunity_assessed_at,
   p.created_at, p.updated_at, p.last_observed_at,
   ms.id AS source_id, ms.kind AS source_kind, ms.name AS source_name, ms.url AS source_url, ms.retrieved_at AS source_retrieved_at,
   (SELECT COUNT(*) FROM service s WHERE s.provider_id = p.id) AS service_count
@@ -667,6 +704,78 @@ function readCategories(db: DatabaseSync): MarketCategoryInfo[] {
   }));
 }
 
+function computeOpportunityFactors(db: DatabaseSync, providerId: string, row: Row): OpportunityFactor[] {
+  const serviceCount = int(row, "service_count");
+  const obsCount = int(db.prepare("SELECT COUNT(*) AS count FROM observation WHERE provider_id = ?").get(providerId) ?? {}, "count");
+  const lastObservedAt = text(row, "last_observed_at");
+  const ageMs = Date.now() - Date.parse(lastObservedAt);
+  const ageDays = Number.isFinite(ageMs) ? Math.max(0, Math.round(ageMs / 86_400_000)) : null;
+  const factors: OpportunityFactor[] = [
+    { key: "service_count", label: "Services captured", value: serviceCount, kind: "observed", evidence: "Count of service records linked to this provider." },
+    { key: "observation_count", label: "Observations captured", value: obsCount, kind: "observed", evidence: "Count of sourced observation records for this provider." },
+  ];
+  if (ageDays !== null) factors.push({ key: "observation_recency_days", label: "Days since last observation", value: ageDays, unit: "days", kind: "calculated", evidence: "Calculated from last_observed_at; recency only, not demand." });
+  const reviewCount = nullableInt(row, "review_count");
+  if (reviewCount !== null) factors.push({ key: "review_count", label: "Provider review count", value: reviewCount, kind: "observed", evidence: "Provider-level public review count; not service-specific demand." });
+  const rating = nullableReal(row, "public_rating");
+  if (rating !== null) factors.push({ key: "public_rating", label: "Provider public rating", value: rating, kind: "observed", evidence: "Provider-level public rating; not service-specific demand." });
+  const orders = nullableInt(row, "total_completed_orders");
+  if (orders !== null) factors.push({ key: "total_completed_orders", label: "Provider total completed orders", value: orders, kind: "observed", evidence: "Seller-wide completed orders; do not treat as service-specific demand." });
+  return factors;
+}
+
+function insertOpportunitySnapshot(db: DatabaseSync, providerId: string, input: OpportunityAssessmentInput, factors: OpportunityFactor[], score: number | null, confidence: OpportunityConfidence | null, status: OpportunityStatus | null): void {
+  const sourceId = resolveSource(db, input.source);
+  db.prepare(
+    `INSERT INTO opportunity_snapshot (id, provider_id, classification, score, confidence, status, factors_json, summary, kind, source_id, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(randomUUID(), providerId, input.classification, score, confidence, status, JSON.stringify(factors), input.summary ?? null, input.kind, sourceId, nowIso());
+}
+
+function assessOpportunity(db: DatabaseSync, providerId: string, input: OpportunityAssessmentInput): ProviderDetail {
+  inTransaction(db, () => {
+    const row = db.prepare(GET_PROVIDER_SQL).get(providerId);
+    if (row === undefined) throw new RecordNotFoundError("Provider not found");
+    const factors = input.factors && input.factors.length > 0 ? input.factors : computeOpportunityFactors(db, providerId, row);
+    const assessedAt = nowIso();
+    const sourceId = resolveSource(db, input.source);
+    db.prepare(
+      `UPDATE provider SET opportunity_classification = ?, opportunity_factors_json = ?, opportunity_assessed_at = ?,
+       opportunity_assessment_source_id = ?, updated_at = ?, last_observed_at = ? WHERE id = ?`,
+    ).run(input.classification, JSON.stringify(factors), assessedAt, sourceId, assessedAt, assessedAt, providerId);
+    insertOpportunitySnapshot(db, providerId, input, factors, nullableInt(row, "opportunity_score"), toOpportunityConfidence(nullableText(row, "opportunity_confidence")), toOpportunityStatus(nullableText(row, "opportunity_status")));
+  });
+  return requireProviderDetail(db, providerId);
+}
+
+function listSnapshots(db: DatabaseSync, providerId: string): OpportunitySnapshot[] {
+  if (db.prepare(FIND_PROVIDER_SQL).get(providerId) === undefined) throw new RecordNotFoundError("Provider not found");
+  const rows = db.prepare(
+    `SELECT s.id, s.provider_id, s.classification, s.score, s.confidence, s.status, s.factors_json, s.summary, s.kind, s.created_at,
+            ms.id AS source_id, ms.kind AS source_kind, ms.name AS source_name, ms.url AS source_url, ms.retrieved_at AS source_retrieved_at
+     FROM opportunity_snapshot s
+     JOIN market_source ms ON ms.id = s.source_id
+     WHERE s.provider_id = ?
+     ORDER BY s.created_at DESC, s.id DESC`,
+  ).all(providerId);
+  return rows.map((row) => ({
+    id: text(row, "id"),
+    providerId: text(row, "provider_id"),
+    classification: toOpportunityClassification(nullableText(row, "classification")),
+    score: nullableInt(row, "score"),
+    confidence: toOpportunityConfidence(nullableText(row, "confidence")),
+    status: toOpportunityStatus(nullableText(row, "status")),
+    factors: toOpportunityFactors(nullableText(row, "factors_json")),
+    summary: nullableText(row, "summary"),
+    kind: ((): OpportunitySnapshot["kind"] => {
+      const kind = text(row, "kind");
+      return kind === "observed" || kind === "calculated" || kind === "ai" || kind === "unverified" ? kind : "unverified";
+    })(),
+    source: toSource(row),
+    createdAt: text(row, "created_at"),
+  }));
+}
+
 function buildStore(db: DatabaseSync): IntelligenceStore {
   return {
     listCategories: async () => readCategories(db),
@@ -683,6 +792,8 @@ function buildStore(db: DatabaseSync): IntelligenceStore {
     createService: async (providerId, input) => readService(db, providerId, insertService(db, providerId, input)),
     listSources: async () => readSources(db),
     getWorkspaceSummary: async () => readWorkspaceSummary(db),
+    assessProviderOpportunity: async (providerId, input) => assessOpportunity(db, providerId, input),
+    listOpportunitySnapshots: async (providerId) => listSnapshots(db, providerId),
     listAutomationRecipes: async () => db.prepare(LIST_RECIPES_SQL).all().map((row) => toAutomationRecipe(row)),
     getAutomationRecipe: async (id) => {
       const row = db.prepare(GET_RECIPE_SQL).get(id);

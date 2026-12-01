@@ -237,23 +237,73 @@ function renderIntelligenceSource(provider) {
   intelligenceDetail.appendChild(sourceList);
 }
 
+async function recordOpportunityAssessment(providerId, classification) {
+  try {
+    const body = await intelligenceRequest(`/api/intelligence/providers/${encodeURIComponent(providerId)}/assessment`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        classification,
+        summary: `Assessment recorded as ${classification}.`,
+        kind: "calculated",
+        source: { kind: "manual", name: "Studio assessment", url: null },
+      }),
+    });
+    renderIntelligenceDetail(body.provider);
+    setIntelligenceStatus(`Opportunity classified as ${classification}.`, "ok");
+    await refreshIntelligence();
+    void refreshIntelligenceSummary();
+  } catch (error) {
+    setIntelligenceStatus(error.message, "error");
+  }
+}
+
+function renderOpportunityFactors(factors) {
+  if (!Array.isArray(factors) || factors.length === 0) return;
+  const list = document.createElement("ul");
+  list.className = "intelligence-services";
+  for (const factor of factors) {
+    const item = document.createElement("li");
+    const head = document.createElement("div");
+    head.className = "intelligence-service-head";
+    head.appendChild(intelligenceElement("span", "intelligence-service-name", factor.label));
+    head.appendChild(intelligenceElement("span", "intelligence-chip", String(factor.kind)));
+    item.appendChild(head);
+    item.appendChild(intelligenceElement("p", "intelligence-desc", `${factor.value ?? "—"}${factor.unit ? ` ${factor.unit}` : ""}`));
+    if (factor.evidence) item.appendChild(intelligenceElement("p", "intelligence-source-line", factor.evidence));
+    list.appendChild(item);
+  }
+  intelligenceDetail.appendChild(intelligenceElement("h4", "intelligence-section-title", "Evidence factors"));
+  intelligenceDetail.appendChild(list);
+}
+
 function renderIntelligenceOpportunity(provider) {
   intelligenceDetail.appendChild(intelligenceElement("h4", "intelligence-section-title", "Opportunity"));
-  const hasAssessment = provider.opportunityScore !== null
-    || provider.opportunityStatus !== null
-    || provider.opportunityConfidence !== null
-    || provider.opportunityRationale !== null;
-  if (!hasAssessment) {
-    intelligenceDetail.appendChild(intelligenceElement("p", "intelligence-empty", "Not scored yet. Record an opportunity observation with a source."));
-    return;
-  }
   const list = document.createElement("dl");
   list.className = "intelligence-source";
+  if (provider.opportunityClassification) intelligenceRow(list, "Classification", String(provider.opportunityClassification));
   if (provider.opportunityScore !== null) intelligenceRow(list, "Score", `${provider.opportunityScore} / 100`);
   if (provider.opportunityStatus !== null) intelligenceRow(list, "Status", intelligenceLabel(String(provider.opportunityStatus)));
   if (provider.opportunityConfidence !== null) intelligenceRow(list, "Confidence", intelligenceLabel(String(provider.opportunityConfidence)));
   if (provider.opportunityRationale !== null) intelligenceRow(list, "Rationale", provider.opportunityRationale);
-  intelligenceDetail.appendChild(list);
+  if (provider.opportunityAssessedAt) intelligenceRow(list, "Assessed", intelligenceDate(provider.opportunityAssessedAt));
+  if (list.children.length > 0) intelligenceDetail.appendChild(list);
+  else intelligenceDetail.appendChild(intelligenceElement("p", "intelligence-empty", "Not scored yet. Record an opportunity observation or assessment with a source."));
+
+  renderOpportunityFactors(provider.opportunityFactors);
+
+  const actions = document.createElement("div");
+  actions.className = "intelligence-actions";
+  for (const cls of ["ESTABLISHED", "EMERGING", "UNDERSERVED", "COMMODITISED"]) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn-secondary intelligence-mini-btn";
+    btn.textContent = cls;
+    btn.title = `Record ${cls} classification with calculated factors`;
+    btn.addEventListener("click", () => { void recordOpportunityAssessment(provider.id, cls); });
+    actions.appendChild(btn);
+  }
+  intelligenceDetail.appendChild(actions);
 }
 
 function renderIntelligenceServices(services) {

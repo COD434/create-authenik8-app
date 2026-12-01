@@ -55,6 +55,36 @@ export const OPPORTUNITY_STATUSES = ["unscored", "watching", "qualified", "pursu
 
 export type OpportunityStatus = (typeof OPPORTUNITY_STATUSES)[number];
 
+/** Spec v2: evidence-based opportunity classification. */
+export const OPPORTUNITY_CLASSIFICATIONS = ["ESTABLISHED", "EMERGING", "UNDERSERVED", "COMMODITISED", "UNCLASSIFIED"] as const;
+
+export type OpportunityClassification = (typeof OPPORTUNITY_CLASSIFICATIONS)[number];
+
+export type OpportunityFactorKind = "observed" | "calculated" | "ai" | "unverified";
+
+export type OpportunityFactor = {
+  key: string;
+  label: string;
+  value: string | number | null;
+  unit?: string;
+  kind: OpportunityFactorKind;
+  evidence?: string;
+};
+
+export type OpportunitySnapshot = {
+  id: string;
+  providerId: string;
+  classification: OpportunityClassification | null;
+  score: number | null;
+  confidence: OpportunityConfidence | null;
+  status: OpportunityStatus | null;
+  factors: OpportunityFactor[];
+  summary: string | null;
+  kind: OpportunityFactorKind;
+  source: MarketSource;
+  createdAt: string;
+};
+
 /**
  * Provider fields an observation may update. Each entry has a fixed prepared
  * statement in the store, so no identifier is ever built from input.
@@ -96,6 +126,10 @@ export function isOpportunityStatus(value: string): value is OpportunityStatus {
   return (OPPORTUNITY_STATUSES as readonly string[]).includes(value);
 }
 
+export function isOpportunityClassification(value: string): value is OpportunityClassification {
+  return (OPPORTUNITY_CLASSIFICATIONS as readonly string[]).includes(value);
+}
+
 /** Where a record came from. Every stored record references one of these. */
 export type MarketSource = {
   id: string;
@@ -127,6 +161,9 @@ export type ProviderSummary = {
   opportunityRationale: string | null;
   opportunityConfidence: OpportunityConfidence | null;
   opportunityStatus: OpportunityStatus | null;
+  opportunityClassification: OpportunityClassification | null;
+  opportunityFactors: OpportunityFactor[];
+  opportunityAssessedAt: string | null;
   createdAt: string;
   updatedAt: string;
   /** UTC ISO-8601 instant of the newest observation on this provider. */
@@ -245,5 +282,13 @@ export type AutomationRecipeInput = {
   description: string | null;
   prompt: string;
   tags: string[];
+  source: SourceInput;
+};
+
+export type OpportunityAssessmentInput = {
+  classification: OpportunityClassification;
+  summary: string | null;
+  kind: OpportunityFactorKind;
+  factors?: OpportunityFactor[];
   source: SourceInput;
 };

@@ -197,6 +197,29 @@ const MIGRATIONS: readonly MigrationStep[] = [
       db.exec("PRAGMA foreign_keys=ON");
     }
   },
+  `
+  -- Phase 7 / spec alignment: opportunity classifications, explainable factors,
+  -- and historical snapshots. All additive.
+  ALTER TABLE provider ADD COLUMN opportunity_classification TEXT CHECK (opportunity_classification IN ('ESTABLISHED', 'EMERGING', 'UNDERSERVED', 'COMMODITISED', 'UNCLASSIFIED'));
+  ALTER TABLE provider ADD COLUMN opportunity_factors_json TEXT;
+  ALTER TABLE provider ADD COLUMN opportunity_assessed_at TEXT;
+  ALTER TABLE provider ADD COLUMN opportunity_assessment_source_id TEXT REFERENCES market_source (id);
+
+  CREATE TABLE opportunity_snapshot (
+    id TEXT PRIMARY KEY,
+    provider_id TEXT NOT NULL REFERENCES provider (id) ON DELETE CASCADE,
+    classification TEXT CHECK (classification IN ('ESTABLISHED', 'EMERGING', 'UNDERSERVED', 'COMMODITISED', 'UNCLASSIFIED')),
+    score INTEGER CHECK (score BETWEEN 0 AND 100),
+    confidence TEXT CHECK (confidence IN ('low', 'medium', 'high')),
+    status TEXT CHECK (status IN ('unscored', 'watching', 'qualified', 'pursuing', 'parked')),
+    factors_json TEXT NOT NULL DEFAULT '[]',
+    summary TEXT,
+    kind TEXT NOT NULL CHECK (kind IN ('observed', 'calculated', 'ai', 'unverified')),
+    source_id TEXT NOT NULL REFERENCES market_source (id),
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX idx_opportunity_snapshot_provider ON opportunity_snapshot (provider_id, created_at DESC);
+  `,
 ];
 
 /** The schema version this build writes. Mirrors MIGRATIONS.length. */

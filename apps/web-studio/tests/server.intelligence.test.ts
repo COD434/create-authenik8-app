@@ -246,6 +246,24 @@ describe("market intelligence routes", () => {
     expect(summary.topOpportunities.some((entry: { name: string }) => entry.name === "Sum B")).toBe(true);
   });
 
+  it("records an opportunity assessment and exposes snapshots", async () => {
+    const created = await post("/api/intelligence/providers", { name: "Assess Route", category: "data-and-research-automation", source });
+    const provider = (await created.json()).provider;
+    const assessed = await post(`/api/intelligence/providers/${provider.id}/assessment`, {
+      classification: "UNDERSERVED",
+      summary: "Few providers, clear demand signals",
+      kind: "calculated",
+      source,
+    });
+    expect(assessed.status).toBe(201);
+    const body = await assessed.json();
+    expect(body.provider.opportunityClassification).toBe("UNDERSERVED");
+    expect(Array.isArray(body.provider.opportunityFactors)).toBe(true);
+    const snapshots = await (await fetch(`${base}/api/intelligence/providers/${provider.id}/snapshots`)).json();
+    expect(snapshots.snapshots).toHaveLength(1);
+    expect(snapshots.snapshots[0].classification).toBe("UNDERSERVED");
+  });
+
   it("exports a handoff package without remote execution or secret values", async () => {
     const created = await post("/api/intelligence/providers", {
       name: "Handoff Co",
