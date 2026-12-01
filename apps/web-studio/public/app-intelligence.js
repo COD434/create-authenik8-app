@@ -234,6 +234,46 @@ function buildImplementationPlanPrompt(provider) {
   return lines.join("\n");
 }
 
+function buildMarketIntelligenceAgentPrompt(provider) {
+  const lines = [
+    "Act as the Market Intelligence Agent for Authenik8. Produce an evidence-backed research brief.",
+    "",
+    `Provider: ${provider.name}`,
+    `Category: ${intelligenceLabel(String(provider.category))}`,
+  ];
+  if (provider.website) lines.push(`Website: ${provider.website}`);
+  if (provider.description) lines.push(`Description: ${provider.description}`);
+  if (provider.opportunityClassification) lines.push(`Classification: ${provider.opportunityClassification}`);
+  if (provider.opportunityScore !== null) lines.push(`Score: ${provider.opportunityScore}/100`);
+  if (provider.opportunityConfidence) lines.push(`Confidence: ${provider.opportunityConfidence}`);
+  if (provider.opportunityRationale) lines.push(`Rationale: ${provider.opportunityRationale}`);
+  lines.push(`Source: ${provider.source.name}${provider.source.url ? ` (${provider.source.url})` : ""}`);
+  if (Array.isArray(provider.opportunityFactors) && provider.opportunityFactors.length > 0) {
+    lines.push("", "Evidence factors:");
+    for (const factor of provider.opportunityFactors.slice(0, 10)) {
+      lines.push(`- [${factor.kind}] ${factor.label}: ${factor.value ?? "n/a"}${factor.unit ? ` ${factor.unit}` : ""}`);
+    }
+  }
+  if (Array.isArray(provider.services) && provider.services.length > 0) {
+    lines.push("", "Observed services:");
+    for (const service of provider.services.slice(0, 8)) {
+      lines.push(`- ${service.name} (${service.pricingModel}) - source: ${service.source.name}`);
+    }
+  }
+  lines.push(
+    "",
+    "Deliverables:",
+    "1) Evidence-backed market summary (observed only)",
+    "2) Opportunity assessment (calculated/heuristic, explain assumptions)",
+    "3) AI interpretation (clearly labeled as AI interpretation, not fact)",
+    "4) Unverified hypotheses (clearly labeled unverified; no fabricated demand)",
+    "5) Recommended next actions and build/customise/use decision",
+    "",
+    "Rules: do not scrape or fabricate marketplace data; cite provided sources; distinguish observed/calculated/AI interpretation/unverified; do not take destructive or financial actions.",
+  );
+  return lines.join("\n");
+}
+
 async function exportIntelligenceHandoff(providerId, providerName) {
   try {
     const body = await intelligenceRequest(`/api/intelligence/providers/${encodeURIComponent(providerId)}/handoff`);
@@ -370,6 +410,16 @@ function prefillStudioFromProvider(provider) {
   if (typeof saveDraft === "function") saveDraft();
 }
 
+function prefillComposerWithText(text) {
+  closeIntelligence();
+  promptEl.value = text;
+  promptEl.style.height = "auto";
+  promptEl.style.height = `${Math.min(promptEl.scrollHeight, 180)}px`;
+  promptEl.focus();
+  promptEl.setSelectionRange(promptEl.value.length, promptEl.value.length);
+  if (typeof saveDraft === "function") saveDraft();
+}
+
 function renderIntelligenceRecordHead(provider) {
   const head = document.createElement("div");
   head.className = "intelligence-record-head";
@@ -378,45 +428,20 @@ function renderIntelligenceRecordHead(provider) {
   intelligenceDetail.appendChild(head);
   const actions = document.createElement("div");
   actions.className = "intelligence-actions";
-  const buildBtn = document.createElement("button");
-  buildBtn.type = "button";
-  buildBtn.className = "btn-primary intelligence-build-btn";
-  buildBtn.textContent = "Build in Studio";
-  buildBtn.title = "Prefill the Studio composer with sourced context from this record";
-  buildBtn.addEventListener("click", () => prefillStudioFromProvider(provider));
-  const planBtn = document.createElement("button");
-  planBtn.type = "button";
-  planBtn.className = "btn-secondary intelligence-build-btn";
-  planBtn.textContent = "Plan in Studio";
-  planBtn.title = "Prefill a staged implementation plan with evidence labels and security boundaries";
-  planBtn.addEventListener("click", () => {
-    closeIntelligence();
-    promptEl.value = buildImplementationPlanPrompt(provider);
-    promptEl.style.height = "auto";
-    promptEl.style.height = `${Math.min(promptEl.scrollHeight, 180)}px`;
-    promptEl.focus();
-    promptEl.setSelectionRange(promptEl.value.length, promptEl.value.length);
-    if (typeof saveDraft === "function") saveDraft();
-  });
-  const handoffBtn = document.createElement("button");
-  handoffBtn.type = "button";
-  handoffBtn.className = "btn-secondary intelligence-build-btn";
-  handoffBtn.textContent = "Export handoff";
-  handoffBtn.title = "Download a reviewed handoff package for an external runner (no remote execution, no secrets)";
-  handoffBtn.addEventListener("click", () => { void exportIntelligenceHandoff(provider.id, provider.name); });
-  const viewReportBtn = document.createElement("button");
-  viewReportBtn.type = "button";
-  viewReportBtn.className = "btn-secondary intelligence-build-btn";
-  viewReportBtn.textContent = "View report";
-  viewReportBtn.title = "Show an evidence-backed report inline";
-  viewReportBtn.addEventListener("click", () => { void viewIntelligenceReport(provider.id); });
-  const reportBtn = document.createElement("button");
-  reportBtn.type = "button";
-  reportBtn.className = "btn-secondary intelligence-build-btn";
-  reportBtn.textContent = "Export report";
-  reportBtn.title = "Download an evidence-backed report (observed/calculated/AI/unverified labels)";
-  reportBtn.addEventListener("click", () => { void exportIntelligenceReport(provider.id, provider.name); });
-  actions.append(buildBtn, planBtn, handoffBtn, viewReportBtn, reportBtn);
+  const mkBtn = (text, cls, title, onClick) => {
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = cls; btn.textContent = text; btn.title = title;
+    btn.addEventListener("click", onClick);
+    return btn;
+  };
+  actions.append(
+    mkBtn("Build in Studio", "btn-primary intelligence-build-btn", "Prefill the Studio composer with sourced context from this record", () => prefillStudioFromProvider(provider)),
+    mkBtn("Plan in Studio", "btn-secondary intelligence-build-btn", "Prefill a staged implementation plan with evidence labels and security boundaries", () => prefillComposerWithText(buildImplementationPlanPrompt(provider))),
+    mkBtn("Agent brief", "btn-secondary intelligence-build-btn", "Prefill a Market Intelligence Agent brief (AI interpretation must be labeled)", () => prefillComposerWithText(buildMarketIntelligenceAgentPrompt(provider))),
+    mkBtn("Export handoff", "btn-secondary intelligence-build-btn", "Download a reviewed handoff package for an external runner (no remote execution, no secrets)", () => { void exportIntelligenceHandoff(provider.id, provider.name); }),
+    mkBtn("View report", "btn-secondary intelligence-build-btn", "Show an evidence-backed report inline", () => { void viewIntelligenceReport(provider.id); }),
+    mkBtn("Export report", "btn-secondary intelligence-build-btn", "Download an evidence-backed report (observed/calculated/AI/unverified labels)", () => { void exportIntelligenceReport(provider.id, provider.name); }),
+  );
   intelligenceDetail.appendChild(actions);
   if (provider.description) intelligenceDetail.appendChild(intelligenceElement("p", "intelligence-desc", provider.description));
   if (provider.website) {
