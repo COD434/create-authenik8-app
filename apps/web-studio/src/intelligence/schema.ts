@@ -74,6 +74,21 @@ const MIGRATIONS: readonly string[] = [
   ALTER TABLE provider ADD COLUMN opportunity_confidence TEXT CHECK (opportunity_confidence IN ('low', 'medium', 'high'));
   ALTER TABLE provider ADD COLUMN opportunity_status TEXT CHECK (opportunity_status IN ('unscored', 'watching', 'qualified', 'pursuing', 'parked'));
   `,
+  `
+  -- Phase 5 (automation library): local reusable recipes. Text only; no
+  -- scheduler or execution state. Source attribution is mandatory.
+  CREATE TABLE automation_recipe (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    description TEXT,
+    prompt TEXT NOT NULL,
+    tags_json TEXT NOT NULL DEFAULT '[]',
+    source_id TEXT NOT NULL REFERENCES market_source (id),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX idx_automation_recipe_name ON automation_recipe (name);
+  `,
 ];
 
 /** The schema version this build writes. Mirrors MIGRATIONS.length. */

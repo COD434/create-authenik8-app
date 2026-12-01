@@ -183,3 +183,23 @@ export type WorkspaceSummary = {
   topOpportunities: ProviderSummary[];
   recentObservations: Observation[];
 };
+
+/** Phase 5: reusable local automation recipe (no background execution). */
+export type AutomationRecipe = {
+  id: string;
+  name: string;
+  description: string | null;
+  prompt: string;
+  tags: string[];
+  createdAt: string;
+  updatedAt: string;
+  source: MarketSource;
+};
+
+export type AutomationRecipeInput = {
+  name: string;
+  description: string | null;
+  prompt: string;
+  tags: string[];
+  source: SourceInput;
+};

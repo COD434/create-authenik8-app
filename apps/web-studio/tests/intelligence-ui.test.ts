@@ -132,6 +132,10 @@ beforeAll(async () => {
         },
       });
     }
+    if (url === "/api/intelligence/automations") {
+      if (init?.method === "POST") return jsonResponse(201, { recipe: { id: "r-1", name: "Test", description: null, prompt: "Do thing", tags: [], createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z", source } });
+      return jsonResponse(200, { recipes: [] });
+    }
     if (url.startsWith("/api/intelligence/providers?") || url === "/api/intelligence/providers") {
       return jsonResponse(200, { providers: [providerSummary] });
     }

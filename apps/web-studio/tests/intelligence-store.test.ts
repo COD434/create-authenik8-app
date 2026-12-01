@@ -337,6 +337,34 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
       store.close();
     }
   });
+
+  it("stores automation recipes with provenance and supports delete", async () => {
+    const store = await openIntelligenceStore(root);
+    try {
+      const recipe = await store.createAutomationRecipe({
+        name: "Gap brief",
+        description: "Summarize gaps",
+        prompt: "Analyze gaps for {{provider}}",
+        tags: ["research", "mvp"],
+        source,
+      });
+      expect(recipe.name).toBe("Gap brief");
+      expect(recipe.tags).toEqual(["research", "mvp"]);
+      expect(recipe.source.name).toBe("Vendor site");
+
+      expect((await store.listAutomationRecipes()).map((entry) => entry.name)).toEqual(["Gap brief"]);
+      expect((await store.getAutomationRecipe(recipe.id))?.id).toBe(recipe.id);
+      expect(await store.deleteAutomationRecipe(recipe.id)).toBe(true);
+      expect(await store.getAutomationRecipe(recipe.id)).toBeNull();
+
+      await expect(store.createAutomationRecipe({ name: "Gap brief", description: null, prompt: "x", tags: [], source }))
+        .resolves.toMatchObject({ name: "Gap brief" });
+      await expect(store.createAutomationRecipe({ name: "gap brief", description: null, prompt: "y", tags: [], source }))
+        .rejects.toBeInstanceOf(DuplicateRecordError);
+    } finally {
+      store.close();
+    }
+  });
 });
 
 describe("intelligence store driver", () => {

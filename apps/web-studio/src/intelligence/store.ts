@@ -10,6 +10,8 @@ import {
   isOpportunityConfidence,
   isOpportunityStatus,
   isPricingModel,
+  type AutomationRecipe,
+  type AutomationRecipeInput,
   type MarketCategory,
   type MarketSource,
   type Observation,
@@ -101,6 +103,10 @@ export type IntelligenceStore = {
   createService(providerId: string, input: ServiceInput): Promise<Service>;
   listSources(): Promise<MarketSource[]>;
   getWorkspaceSummary(): Promise<WorkspaceSummary>;
+  listAutomationRecipes(): Promise<AutomationRecipe[]>;
+  getAutomationRecipe(id: string): Promise<AutomationRecipe | null>;
+  createAutomationRecipe(input: AutomationRecipeInput): Promise<AutomationRecipe>;
+  deleteAutomationRecipe(id: string): Promise<boolean>;
   close(): void;
 };
 
@@ -451,6 +457,22 @@ const SUMMARY_RECENT_OBSERVATIONS_SQL = `
   LIMIT ?
 `;
 
+const LIST_RECIPES_SQL = `
+  SELECT r.id, r.name, r.description, r.prompt, r.tags_json, r.created_at, r.updated_at,
+         ms.id AS source_id, ms.kind AS source_kind, ms.name AS source_name, ms.url AS source_url, ms.retrieved_at AS source_retrieved_at
+  FROM automation_recipe r
+  JOIN market_source ms ON ms.id = r.source_id
+  ORDER BY r.name COLLATE NOCASE, r.id
+`;
+
+const GET_RECIPE_SQL = `
+  SELECT r.id, r.name, r.description, r.prompt, r.tags_json, r.created_at, r.updated_at,
+         ms.id AS source_id, ms.kind AS source_kind, ms.name AS source_name, ms.url AS source_url, ms.retrieved_at AS source_retrieved_at
+  FROM automation_recipe r
+  JOIN market_source ms ON ms.id = r.source_id
+  WHERE r.id = ?
+`;
+
 function readWorkspaceSummary(db: DatabaseSync): WorkspaceSummary {
   const providerCount = int(db.prepare("SELECT COUNT(*) AS count FROM provider").get() ?? {}, "count");
   const serviceCount = int(db.prepare("SELECT COUNT(*) AS count FROM service").get() ?? {}, "count");
@@ -488,6 +510,48 @@ function readWorkspaceSummary(db: DatabaseSync): WorkspaceSummary {
   return { providerCount, serviceCount, scoredCount, averageScore, byCategory, byStatus, topOpportunities, recentObservations };
 }
 
+function toTags(value: string): string[] {
+  try {
+    const parsed = JSON.parse(value);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((entry): entry is string => typeof entry === "string").map((entry) => entry.trim()).filter((entry) => entry.length > 0);
+  } catch {
+    return [];
+  }
+}
+
+function toAutomationRecipe(row: Row): AutomationRecipe {
+  return {
+    id: text(row, "id"),
+    name: text(row, "name"),
+    description: nullableText(row, "description"),
+    prompt: text(row, "prompt"),
+    tags: toTags(text(row, "tags_json")),
+    createdAt: text(row, "created_at"),
+    updatedAt: text(row, "updated_at"),
+    source: toSource(row),
+  };
+}
+
+function insertAutomationRecipe(db: DatabaseSync, input: AutomationRecipeInput): AutomationRecipe {
+  const id = randomUUID();
+  const createdAt = nowIso();
+  inTransaction(db, () => {
+    const sourceId = resolveSource(db, input.source);
+    try {
+      db.prepare(
+        "INSERT INTO automation_recipe (id, name, description, prompt, tags_json, source_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      ).run(id, input.name, input.description, input.prompt, JSON.stringify(input.tags), sourceId, createdAt, createdAt);
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new DuplicateRecordError(`An automation recipe named "${input.name}" already exists.`);
+      throw error;
+    }
+  });
+  const row = db.prepare(GET_RECIPE_SQL).get(id);
+  if (row === undefined) throw new RecordNotFoundError("Automation recipe not found after create");
+  return toAutomationRecipe(row);
+}
+
 function buildStore(db: DatabaseSync): IntelligenceStore {
   return {
     listProviders: async (category) => {
@@ -503,6 +567,16 @@ function buildStore(db: DatabaseSync): IntelligenceStore {
     createService: async (providerId, input) => readService(db, providerId, insertService(db, providerId, input)),
     listSources: async () => readSources(db),
     getWorkspaceSummary: async () => readWorkspaceSummary(db),
+    listAutomationRecipes: async () => db.prepare(LIST_RECIPES_SQL).all().map((row) => toAutomationRecipe(row)),
+    getAutomationRecipe: async (id) => {
+      const row = db.prepare(GET_RECIPE_SQL).get(id);
+      return row === undefined ? null : toAutomationRecipe(row);
+    },
+    createAutomationRecipe: async (input) => insertAutomationRecipe(db, input),
+    deleteAutomationRecipe: async (id) => {
+      const result = db.prepare("DELETE FROM automation_recipe WHERE id = ?").run(id);
+      return Number(result.changes) > 0;
+    },
     close: () => db.close(),
   };
 }

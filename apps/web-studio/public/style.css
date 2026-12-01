@@ -4370,3 +4370,9 @@ input[type="checkbox"] { accent-color: var(--accent); }
   .intelligence-capture-grid,
   .intelligence-observation-grid { grid-template-columns: minmax(0, 1fr); }
 }
+.intelligence-automations { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; border-top: 1px solid var(--border); }
+.intelligence-recipes { display: flex; flex-direction: column; gap: 8px; }
+.intelligence-recipe { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); }
+.intelligence-recipe-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.intelligence-mini-btn { height: 26px; padding: 0 9px; font-size: 10.5px; }
+#intelligence-recipe-prompt { min-height: 72px; resize: vertical; }

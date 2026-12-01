@@ -680,6 +680,31 @@
             </form>
           </div>
         </div>
+
+        <section class="intelligence-automations" aria-label="Automation library">
+          <div class="intelligence-summary-head">
+            <h3 class="intelligence-section-title">Automation library</h3>
+            <button id="intelligence-recipe-toggle" class="btn-secondary intelligence-summary-refresh" type="button" aria-expanded="false" aria-controls="intelligence-recipe-form">New recipe</button>
+          </div>
+          <p class="intelligence-note">Save reusable prompts. “Run in Studio” only prefills the composer — you review and send it. No background execution.</p>
+          <form id="intelligence-recipe-form" class="intelligence-capture" hidden>
+            <div class="intelligence-capture-grid">
+              <label class="field" for="intelligence-recipe-name"><span class="field-label">Name</span><input id="intelligence-recipe-name" maxlength="120" placeholder="e.g. Competitive gap brief" /></label>
+              <label class="field" for="intelligence-recipe-tags"><span class="field-label">Tags</span><input id="intelligence-recipe-tags" maxlength="200" placeholder="research, mvp (comma separated)" /></label>
+            </div>
+            <label class="field" for="intelligence-recipe-description"><span class="field-label">Description</span><input id="intelligence-recipe-description" maxlength="4000" placeholder="What this recipe is for" /></label>
+            <label class="field" for="intelligence-recipe-prompt"><span class="field-label">Prompt</span><textarea id="intelligence-recipe-prompt" rows="3" maxlength="20000" placeholder="The prompt to prefill in Studio..."></textarea></label>
+            <div class="intelligence-capture-grid">
+              <label class="field" for="intelligence-recipe-source"><span class="field-label">Source name</span><input id="intelligence-recipe-source" maxlength="120" placeholder="e.g. team playbook" /></label>
+              <label class="field" for="intelligence-recipe-source-url"><span class="field-label">Source URL</span><input id="intelligence-recipe-source-url" maxlength="500" placeholder="https://..." /></label>
+            </div>
+            <div class="modal-actions">
+              <button id="intelligence-recipe-cancel" class="btn-secondary" type="button">Cancel</button>
+              <button class="btn-primary" type="submit">Save recipe</button>
+            </div>
+          </form>
+          <div id="intelligence-recipes" class="intelligence-recipes" aria-label="Saved recipes"></div>
+        </section>
       </div>
     </div>
   </div>

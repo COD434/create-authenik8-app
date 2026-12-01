@@ -207,6 +207,29 @@ describe("market intelligence routes", () => {
     expect(file.isFile()).toBe(true);
   });
 
+  it("creates, lists, and deletes automation recipes with source attribution", async () => {
+    const missingSource = await post("/api/intelligence/automations", { name: "X", prompt: "Do X" });
+    expect(missingSource.status).toBe(400);
+
+    const created = await post("/api/intelligence/automations", {
+      name: "Competitive brief",
+      description: "Research prompt",
+      prompt: "Summarize the provider gaps",
+      tags: ["research"],
+      source,
+    });
+    expect(created.status).toBe(201);
+    const recipe = (await created.json()).recipe;
+    expect(recipe.source.name).toBe("Vendor site");
+
+    const list = await (await fetch(`${base}/api/intelligence/automations`)).json();
+    expect(list.recipes.some((entry: { name: string }) => entry.name === "Competitive brief")).toBe(true);
+
+    const del = await fetch(`${base}/api/intelligence/automations/${recipe.id}`, { method: "DELETE", headers: { origin: base } });
+    expect(del.status).toBe(200);
+    expect((await fetch(`${base}/api/intelligence/automations/${recipe.id}`)).status).toBe(404);
+  });
+
   it("returns a workspace summary aggregate", async () => {
     await post("/api/intelligence/providers", { name: "Sum A", category: "payments", source });
     const created = await post("/api/intelligence/providers", { name: "Sum B", category: "analytics", source });
@@ -220,6 +243,25 @@ describe("market intelligence routes", () => {
     expect(summary.scoredCount).toBeGreaterThanOrEqual(1);
     expect(Array.isArray(summary.topOpportunities)).toBe(true);
     expect(summary.topOpportunities.some((entry: { name: string }) => entry.name === "Sum B")).toBe(true);
+  });
+
+  it("exports a handoff package without remote execution or secret values", async () => {
+    const created = await post("/api/intelligence/providers", {
+      name: "Handoff Co",
+      category: "developer-tools",
+      description: "Tooling gap",
+      source,
+    });
+    const provider = (await created.json()).provider;
+    const res = await fetch(`${base}/api/intelligence/providers/${provider.id}/handoff`);
+    expect(res.status).toBe(200);
+    const handoff = (await res.json()).handoff;
+    expect(handoff.remoteExecution).toBe(false);
+    expect(handoff.kind).toBe("authenik8-execution-handoff");
+    expect(handoff.provider.name).toBe("Handoff Co");
+    expect(handoff.envChecklist.some((entry: { secret: boolean }) => entry.secret === true)).toBe(true);
+    expect(JSON.stringify(handoff)).not.toContain("sk-");
+    expect(handoff.warnings.join(" ")).toContain("did not execute");
   });
 
   it("answers 503 with guidance when the SQLite driver is unavailable", async () => {

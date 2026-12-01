@@ -18,6 +18,9 @@ const intelligenceObservationSource = document.getElementById("intelligence-obse
 const intelligenceObservationSourceUrl = document.getElementById("intelligence-observation-source-url");
 const intelligenceSummaryBody = document.getElementById("intelligence-summary-body");
 const intelligenceSummaryRefresh = document.getElementById("intelligence-summary-refresh");
+const intelligenceRecipeToggle = document.getElementById("intelligence-recipe-toggle");
+const intelligenceRecipeForm = document.getElementById("intelligence-recipe-form");
+const intelligenceRecipes = document.getElementById("intelligence-recipes");
 
 let intelligenceProviders = [];
 let intelligenceSelectedId = null;
@@ -162,6 +165,25 @@ function buildStudioPromptFromProvider(provider) {
   return lines.join("\n");
 }
 
+async function exportIntelligenceHandoff(providerId, providerName) {
+  try {
+    const body = await intelligenceRequest(`/api/intelligence/providers/${encodeURIComponent(providerId)}/handoff`);
+    const blob = new Blob([JSON.stringify(body.handoff, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const safeName = String(providerName).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "provider";
+    link.href = url;
+    link.download = `${safeName}-handoff.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setIntelligenceStatus("Handoff package downloaded. Review it before using an external runner.", "ok");
+  } catch (error) {
+    setIntelligenceStatus(error.message, "error");
+  }
+}
+
 function prefillStudioFromProvider(provider) {
   const prompt = buildStudioPromptFromProvider(provider);
   closeIntelligence();
@@ -187,7 +209,13 @@ function renderIntelligenceRecordHead(provider) {
   buildBtn.textContent = "Build in Studio";
   buildBtn.title = "Prefill the Studio composer with sourced context from this record";
   buildBtn.addEventListener("click", () => prefillStudioFromProvider(provider));
-  actions.appendChild(buildBtn);
+  const handoffBtn = document.createElement("button");
+  handoffBtn.type = "button";
+  handoffBtn.className = "btn-secondary intelligence-build-btn";
+  handoffBtn.textContent = "Export handoff";
+  handoffBtn.title = "Download a reviewed handoff package for an external runner (no remote execution, no secrets)";
+  handoffBtn.addEventListener("click", () => { void exportIntelligenceHandoff(provider.id, provider.name); });
+  actions.append(buildBtn, handoffBtn);
   intelligenceDetail.appendChild(actions);
   if (provider.description) intelligenceDetail.appendChild(intelligenceElement("p", "intelligence-desc", provider.description));
   if (provider.website) {
@@ -479,6 +507,7 @@ function openIntelligence(opener) {
   intelligenceClose.focus();
   void refreshIntelligence();
   void refreshIntelligenceSummary();
+  void refreshIntelligenceRecipes();
 }
 
 function closeIntelligence() {
@@ -489,6 +518,117 @@ function closeIntelligence() {
   const opener = intelligenceOpener;
   intelligenceOpener = null;
   restoreModalFocus(opener, intelligenceBtn);
+}
+
+function parseRecipeTags(value) {
+  return value.split(",").map((entry) => entry.trim()).filter((entry) => entry.length > 0).slice(0, 12);
+}
+
+function runAutomationRecipe(recipe) {
+  closeIntelligence();
+  promptEl.value = recipe.prompt;
+  promptEl.style.height = "auto";
+  promptEl.style.height = `${Math.min(promptEl.scrollHeight, 180)}px`;
+  promptEl.focus();
+  promptEl.setSelectionRange(promptEl.value.length, promptEl.value.length);
+  if (typeof saveDraft === "function") saveDraft();
+}
+
+async function deleteAutomationRecipe(id) {
+  try {
+    await intelligenceRequest(`/api/intelligence/automations/${encodeURIComponent(id)}`, { method: "DELETE" });
+    setIntelligenceStatus("Recipe deleted.", "ok");
+    await refreshIntelligenceRecipes();
+  } catch (error) {
+    setIntelligenceStatus(error.message, "error");
+  }
+}
+
+function renderIntelligenceRecipes(recipes) {
+  intelligenceRecipes.textContent = "";
+  if (!Array.isArray(recipes) || recipes.length === 0) {
+    intelligenceRecipes.appendChild(intelligenceElement("p", "intelligence-empty", "No automation recipes yet. Save one to reuse a prompt."));
+    return;
+  }
+  for (const recipe of recipes) {
+    const card = document.createElement("div");
+    card.className = "intelligence-recipe";
+    const head = document.createElement("div");
+    head.className = "intelligence-service-head";
+    head.appendChild(intelligenceElement("span", "intelligence-service-name", recipe.name));
+    const actions = document.createElement("div");
+    actions.className = "intelligence-recipe-actions";
+    const runBtn = document.createElement("button");
+    runBtn.type = "button";
+    runBtn.className = "btn-primary intelligence-mini-btn";
+    runBtn.textContent = "Run in Studio";
+    runBtn.addEventListener("click", () => runAutomationRecipe(recipe));
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "btn-secondary intelligence-mini-btn";
+    delBtn.textContent = "Delete";
+    delBtn.addEventListener("click", () => { void deleteAutomationRecipe(recipe.id); });
+    actions.append(runBtn, delBtn);
+    head.appendChild(actions);
+    card.appendChild(head);
+    if (recipe.description) card.appendChild(intelligenceElement("p", "intelligence-desc", recipe.description));
+    if (Array.isArray(recipe.tags) && recipe.tags.length > 0) {
+      card.appendChild(intelligenceElement("p", "intelligence-source-line", `Tags: ${recipe.tags.join(", ")}`));
+    }
+    card.appendChild(intelligenceElement("p", "intelligence-source-line", `Source: ${recipe.source.name}`));
+    intelligenceRecipes.appendChild(card);
+  }
+}
+
+async function refreshIntelligenceRecipes() {
+  try {
+    const body = await intelligenceRequest("/api/intelligence/automations");
+    renderIntelligenceRecipes(body.recipes);
+  } catch (error) {
+    setIntelligenceStatus(error.message, "error");
+  }
+}
+
+function toggleIntelligenceRecipeForm() {
+  const opening = intelligenceRecipeForm.hidden;
+  intelligenceRecipeForm.hidden = !opening;
+  intelligenceRecipeToggle.setAttribute("aria-expanded", String(opening));
+  if (opening) document.getElementById("intelligence-recipe-name").focus();
+}
+
+async function captureIntelligenceRecipe(event) {
+  event.preventDefault();
+  const name = document.getElementById("intelligence-recipe-name").value.trim();
+  const prompt = document.getElementById("intelligence-recipe-prompt").value.trim();
+  const sourceName = document.getElementById("intelligence-recipe-source").value.trim();
+  if (name === "" || prompt === "" || sourceName === "") {
+    setIntelligenceStatus("Recipe name, prompt, and source are required.", "error");
+    return;
+  }
+  try {
+    await intelligenceRequest("/api/intelligence/automations", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name,
+        description: document.getElementById("intelligence-recipe-description").value.trim() || null,
+        prompt,
+        tags: parseRecipeTags(document.getElementById("intelligence-recipe-tags").value),
+        source: {
+          kind: "manual",
+          name: sourceName,
+          url: document.getElementById("intelligence-recipe-source-url").value.trim() || null,
+        },
+      }),
+    });
+    intelligenceRecipeForm.reset();
+    intelligenceRecipeForm.hidden = true;
+    intelligenceRecipeToggle.setAttribute("aria-expanded", "false");
+    setIntelligenceStatus(`Saved recipe "${name}".`, "ok");
+    await refreshIntelligenceRecipes();
+  } catch (error) {
+    setIntelligenceStatus(error.message, "error");
+  }
 }
 
 intelligenceBtn.addEventListener("click", () => openIntelligence(intelligenceBtn));
@@ -510,6 +650,11 @@ intelligenceCapture.addEventListener("submit", (event) => {
 });
 intelligenceObservation.addEventListener("submit", (event) => {
   void recordIntelligenceObservation(event);
+});
+intelligenceRecipeToggle.addEventListener("click", toggleIntelligenceRecipeForm);
+document.getElementById("intelligence-recipe-cancel").addEventListener("click", toggleIntelligenceRecipeForm);
+intelligenceRecipeForm.addEventListener("submit", (event) => {
+  void captureIntelligenceRecipe(event);
 });
 
 renderIntelligenceDetail(null);

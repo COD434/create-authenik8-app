@@ -72,6 +72,14 @@ const createServiceSchema = z.object({
   source: sourceSchema,
 });
 
+const createAutomationRecipeSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  description: z.string().trim().max(4000).nullish(),
+  prompt: z.string().trim().min(1).max(20_000),
+  tags: z.array(z.string().trim().min(1).max(40)).max(12).default([]),
+  source: sourceSchema,
+});
+
 type BodyRead = { ok: true; raw: unknown } | { ok: false };
 
 /** Read and parse the body, sending the failure itself when it is unusable. */
@@ -144,6 +152,48 @@ async function handleSummary(ctx: RouteContext): Promise<void> {
   if (ctx.req.method !== "GET") { methodNotAllowed(ctx); return; }
   const summary = await withIntelligenceStore(ctx.deps.sandboxRoot, (store) => store.getWorkspaceSummary());
   sendJson(ctx.res, 200, { summary });
+}
+
+async function handleListAutomations(ctx: RouteContext): Promise<void> {
+  const recipes = await withIntelligenceStore(ctx.deps.sandboxRoot, (store) => store.listAutomationRecipes());
+  sendJson(ctx.res, 200, { recipes });
+}
+
+async function handleCreateAutomation(ctx: RouteContext): Promise<void> {
+  const body = await readJsonBody(ctx);
+  if (!body.ok) return;
+  const parsed = createAutomationRecipeSchema.safeParse(body.raw);
+  if (!parsed.success) { sendIssue(ctx, 400, parsed.error); return; }
+  const recipe = await withIntelligenceStore(ctx.deps.sandboxRoot, (store) => store.createAutomationRecipe({
+    name: parsed.data.name,
+    description: parsed.data.description ?? null,
+    prompt: parsed.data.prompt,
+    tags: parsed.data.tags,
+    source: toSourceInput(parsed.data.source),
+  }));
+  sendJson(ctx.res, 201, { recipe });
+}
+
+async function handleAutomations(ctx: RouteContext): Promise<void> {
+  if (ctx.req.method === "GET") { await handleListAutomations(ctx); return; }
+  if (ctx.req.method === "POST") { await handleCreateAutomation(ctx); return; }
+  methodNotAllowed(ctx);
+}
+
+async function handleAutomationDetail(ctx: RouteContext, recipeId: string): Promise<void> {
+  if (ctx.req.method === "GET") {
+    const recipe = await withIntelligenceStore(ctx.deps.sandboxRoot, (store) => store.getAutomationRecipe(recipeId));
+    if (recipe === null) { sendJson(ctx.res, 404, { error: "Automation recipe not found" }); return; }
+    sendJson(ctx.res, 200, { recipe });
+    return;
+  }
+  if (ctx.req.method === "DELETE") {
+    const deleted = await withIntelligenceStore(ctx.deps.sandboxRoot, (store) => store.deleteAutomationRecipe(recipeId));
+    if (!deleted) { sendJson(ctx.res, 404, { error: "Automation recipe not found" }); return; }
+    sendJson(ctx.res, 200, { ok: true });
+    return;
+  }
+  methodNotAllowed(ctx);
 }
 
 async function handleListProviders(ctx: RouteContext): Promise<void> {
@@ -235,10 +285,66 @@ async function handleProviderDetail(ctx: RouteContext, providerId: string): Prom
   sendJson(ctx.res, 200, { provider });
 }
 
+function buildHandoffPackage(provider: { id: string; name: string; category: string; website: string | null; description: string | null; opportunityScore: number | null; opportunityRationale: string | null; opportunityConfidence: string | null; opportunityStatus: string | null; source: { name: string; url: string | null; kind: string; retrievedAt: string }; services: Array<{ name: string; pricingModel: string; source: { name: string } }>; observations: Array<{ field: string; observedAt: string; source: { name: string } }> }) {
+  return {
+    version: 1,
+    kind: "authenik8-execution-handoff",
+    generatedAt: new Date().toISOString(),
+    remoteExecution: false,
+    provider: {
+      id: provider.id,
+      name: provider.name,
+      category: provider.category,
+      website: provider.website,
+      description: provider.description,
+      opportunityScore: provider.opportunityScore,
+      opportunityRationale: provider.opportunityRationale,
+      opportunityConfidence: provider.opportunityConfidence,
+      opportunityStatus: provider.opportunityStatus,
+    },
+    provenance: {
+      source: provider.source,
+      observationCount: provider.observations.length,
+      latestObservationAt: provider.observations[0]?.observedAt ?? null,
+    },
+    envChecklist: [
+      { name: "TARGET_ENVIRONMENT", required: true, secret: false, note: "Where the external runner will deploy/execute." },
+      { name: "APP_BASE_URL", required: false, secret: false, note: "Public base URL if the runner deploys a web service." },
+      { name: "EXTERNAL_API_KEY", required: false, secret: true, note: "Provide in the external runner secret store only; never paste into Studio." },
+    ],
+    commandPlan: [
+      { step: "review", command: null, note: "Review sourced provider facts and opportunity rationale before building." },
+      { step: "scaffold", command: "npx create-next-app@latest <app-name>", note: "Example scaffold only; choose stack appropriate to the opportunity." },
+      { step: "configure", command: null, note: "Set envChecklist names in the external runner. Do not copy secret values into this package." },
+      { step: "validate", command: "npm run test && npm run build", note: "Run project checks in the external runner/CI before deploy." },
+    ],
+    warnings: [
+      "Studio did not execute this package remotely.",
+      "No secret values are included. Supply secrets only in the external runner's secret manager.",
+      "Review commands before running; provider data is sourced context, not executable instructions.",
+    ],
+  };
+}
+
+async function handleProviderHandoff(ctx: RouteContext, providerId: string): Promise<void> {
+  if (ctx.req.method !== "GET") { methodNotAllowed(ctx); return; }
+  const provider = await withIntelligenceStore(ctx.deps.sandboxRoot, (store) => store.getProvider(providerId));
+  if (provider === null) { sendJson(ctx.res, 404, { error: "Provider not found" }); return; }
+  sendJson(ctx.res, 200, { handoff: buildHandoffPackage(provider) });
+}
+
 async function dispatchIntelligence(ctx: RouteContext, pathname: string): Promise<void> {
   if (pathname === "/api/intelligence/categories") { await handleCategories(ctx); return; }
   if (pathname === "/api/intelligence/sources") { await handleSources(ctx); return; }
   if (pathname === "/api/intelligence/summary") { await handleSummary(ctx); return; }
+  if (pathname === "/api/intelligence/automations") { await handleAutomations(ctx); return; }
+  const automationMatch = /^\/api\/intelligence\/automations\/([^/]+)$/.exec(pathname);
+  if (automationMatch !== null) {
+    const recipeId = idFrom(automationMatch);
+    if (recipeId === null) { sendJson(ctx.res, 400, { error: "Invalid automation recipe id" }); return; }
+    await handleAutomationDetail(ctx, recipeId);
+    return;
+  }
   if (pathname === "/api/intelligence/providers") { await handleProviders(ctx); return; }
 
   const observationMatch = /^\/api\/intelligence\/providers\/([^/]+)\/observations$/.exec(pathname);
@@ -254,6 +360,14 @@ async function dispatchIntelligence(ctx: RouteContext, pathname: string): Promis
     const providerId = idFrom(serviceMatch);
     if (providerId === null) { sendJson(ctx.res, 400, { error: "Invalid provider id" }); return; }
     await handleService(ctx, providerId);
+    return;
+  }
+
+  const handoffMatch = /^\/api\/intelligence\/providers\/([^/]+)\/handoff$/.exec(pathname);
+  if (handoffMatch !== null) {
+    const providerId = idFrom(handoffMatch);
+    if (providerId === null) { sendJson(ctx.res, 400, { error: "Invalid provider id" }); return; }
+    await handleProviderHandoff(ctx, providerId);
     return;
   }
 
