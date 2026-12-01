@@ -4246,6 +4246,17 @@ input[type="checkbox"] { accent-color: var(--accent); }
   background: var(--surface);
 }
 .intelligence-business[hidden] { display: none; }
+.intelligence-recommendations { display: flex; flex-direction: column; gap: 8px; }
+.intelligence-recommendation-list { display: flex; flex-direction: column; gap: 8px; }
+.intelligence-recommendation {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--elevated);
+}
 .intelligence-body[data-mode="business"] .intelligence-builder-only { display: none; }
 
 .intelligence-toolbar {

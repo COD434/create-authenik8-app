@@ -28,6 +28,7 @@ const intelligenceBusiness = document.getElementById("intelligence-business");
 const intelligenceProblemInput = document.getElementById("intelligence-problem-input");
 const intelligenceProblemResearch = document.getElementById("intelligence-problem-research");
 const intelligenceProblemBuild = document.getElementById("intelligence-problem-build");
+const intelligenceRecommendations = document.getElementById("intelligence-recommendations");
 
 let intelligenceProviders = [];
 let intelligenceSelectedId = null;
@@ -398,9 +399,56 @@ function renderIntelligenceDetail(provider) {
   intelligenceObservation.hidden = false;
 }
 
+function renderIntelligenceRecommendations(summary) {
+  if (!intelligenceRecommendations) return;
+  intelligenceRecommendations.textContent = "";
+  const top = Array.isArray(summary?.topOpportunities) ? summary.topOpportunities.slice(0, 3) : [];
+  if (top.length === 0) return;
+  intelligenceRecommendations.appendChild(intelligenceElement("h4", "intelligence-section-title", "Recommended opportunities"));
+  const list = document.createElement("div");
+  list.className = "intelligence-recommendation-list";
+  for (const provider of top) {
+    const card = document.createElement("div");
+    card.className = "intelligence-recommendation";
+    const head = document.createElement("div");
+    head.className = "intelligence-service-head";
+    head.appendChild(intelligenceElement("span", "intelligence-service-name", provider.name));
+    const meta = [];
+    if (provider.opportunityClassification) meta.push(provider.opportunityClassification);
+    if (typeof provider.opportunityScore === "number") meta.push(`score ${provider.opportunityScore}`);
+    if (meta.length > 0) head.appendChild(intelligenceElement("span", "intelligence-chip", meta.join(" · ")));
+    card.appendChild(head);
+    card.appendChild(intelligenceElement("p", "intelligence-source-line", `Sourced: ${provider.source?.name ?? "Unknown source"} · ${intelligenceLabel(String(provider.category))}`));
+    const actions = document.createElement("div");
+    actions.className = "intelligence-recipe-actions";
+    const inspectBtn = document.createElement("button");
+    inspectBtn.type = "button";
+    inspectBtn.className = "btn-secondary intelligence-mini-btn";
+    inspectBtn.textContent = "Inspect";
+    inspectBtn.addEventListener("click", () => {
+      setIntelligenceMode("builder");
+      void selectIntelligenceProvider(provider.id);
+    });
+    const buildBtn = document.createElement("button");
+    buildBtn.type = "button";
+    buildBtn.className = "btn-primary intelligence-mini-btn";
+    buildBtn.textContent = "Build";
+    buildBtn.addEventListener("click", () => {
+      void selectIntelligenceProvider(provider.id).then((detail) => {
+        prefillStudioFromProvider(detail ?? provider);
+      });
+    });
+    actions.append(inspectBtn, buildBtn);
+    card.appendChild(actions);
+    list.appendChild(card);
+  }
+  intelligenceRecommendations.appendChild(list);
+}
+
 function renderIntelligenceSummary(summary) {
   intelligenceSummaryBody.textContent = "";
   if (!summary) {
+    if (intelligenceRecommendations) intelligenceRecommendations.textContent = "";
     intelligenceSummaryBody.appendChild(intelligenceElement("p", "intelligence-empty", "Summary unavailable."));
     return;
   }
@@ -430,6 +478,7 @@ function renderIntelligenceSummary(summary) {
   if (Array.isArray(summary.topOpportunities) && summary.topOpportunities.length > 0) {
     intelligenceSummaryBody.appendChild(intelligenceElement("p", "intelligence-summary-line", `Top opportunities: ${summary.topOpportunities.map((p) => `${p.name} (${p.opportunityScore}${p.opportunityClassification ? `, ${p.opportunityClassification}` : ""})`).join(", ")}`));
   }
+  renderIntelligenceRecommendations(summary);
 }
 
 async function refreshIntelligenceSummary() {
@@ -507,8 +556,10 @@ async function selectIntelligenceProvider(id) {
   try {
     const body = await intelligenceRequest(`/api/intelligence/providers/${encodeURIComponent(id)}`);
     renderIntelligenceDetail(body.provider);
+    return body.provider;
   } catch (error) {
     setIntelligenceStatus(error.message, "error");
+    return null;
   }
 }
 
