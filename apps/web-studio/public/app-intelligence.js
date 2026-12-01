@@ -150,11 +150,12 @@ function renderIntelligenceProviders(providers) {
     item.setAttribute("aria-pressed", "false");
     item.appendChild(intelligenceElement("span", "intelligence-item-name", provider.name));
     const score = typeof provider.opportunityScore === "number" ? ` · score ${provider.opportunityScore}` : "";
+    const classification = provider.opportunityClassification ? ` · ${provider.opportunityClassification}` : "";
     item.appendChild(
       intelligenceElement(
         "span",
         "intelligence-item-meta",
-        `${intelligenceLabel(String(provider.category))}${score} · from ${provider.source.name}`,
+        `${intelligenceLabel(String(provider.category))}${classification}${score} · sourced: ${provider.source.name}`,
       ),
     );
     item.addEventListener("click", () => {
@@ -427,7 +428,7 @@ function renderIntelligenceSummary(summary) {
     intelligenceSummaryBody.appendChild(statusLine);
   }
   if (Array.isArray(summary.topOpportunities) && summary.topOpportunities.length > 0) {
-    intelligenceSummaryBody.appendChild(intelligenceElement("p", "intelligence-summary-line", `Top opportunities: ${summary.topOpportunities.map((p) => `${p.name} (${p.opportunityScore})`).join(", ")}`));
+    intelligenceSummaryBody.appendChild(intelligenceElement("p", "intelligence-summary-line", `Top opportunities: ${summary.topOpportunities.map((p) => `${p.name} (${p.opportunityScore}${p.opportunityClassification ? `, ${p.opportunityClassification}` : ""})`).join(", ")}`));
   }
 }
 

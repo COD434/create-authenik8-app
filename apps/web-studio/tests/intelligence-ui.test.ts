@@ -195,7 +195,7 @@ describe("Market intelligence dialog", () => {
     const items = [...document.querySelectorAll("#intelligence-list .intelligence-item")];
     expect(items).toHaveLength(1);
     expect(items[0]?.textContent).toContain("Stripe");
-    expect(items[0]?.textContent).toContain("from Vendor site");
+    expect(items[0]?.textContent).toContain("sourced: Vendor site");
 
     scriptFn("closeIntelligence")();
     expect(overlay.hidden).toBe(true);
