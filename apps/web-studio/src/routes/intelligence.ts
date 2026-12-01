@@ -9,7 +9,11 @@ import {
 } from "../intelligence/store.js";
 import {
   isMarketCategory,
+  isOpportunityConfidence,
+  isOpportunityStatus,
   MARKET_CATEGORIES,
+  OPPORTUNITY_CONFIDENCES,
+  OPPORTUNITY_STATUSES,
   PRICING_MODELS,
   PROVIDER_OBSERVABLE_FIELDS,
   SOURCE_KINDS,
@@ -170,16 +174,29 @@ async function handleProviders(ctx: RouteContext): Promise<void> {
   methodNotAllowed(ctx);
 }
 
+function validateObservationValue(field: string, value: string): string | null {
+  if (field === "category" && !isMarketCategory(value)) return "Category must be one of the known categories";
+  if (field === "opportunityConfidence" && !isOpportunityConfidence(value)) {
+    return `Confidence must be one of: ${OPPORTUNITY_CONFIDENCES.join(", ")}`;
+  }
+  if (field === "opportunityStatus" && !isOpportunityStatus(value)) {
+    return `Status must be one of: ${OPPORTUNITY_STATUSES.join(", ")}`;
+  }
+  if (field === "opportunityScore") {
+    const parsed = Number(value);
+    if (!Number.isInteger(parsed) || parsed < 0 || parsed > 100) return "Score must be an integer between 0 and 100";
+  }
+  return null;
+}
+
 async function handleObservation(ctx: RouteContext, providerId: string): Promise<void> {
   if (ctx.req.method !== "POST") { methodNotAllowed(ctx); return; }
   const body = await readJsonBody(ctx);
   if (!body.ok) return;
   const parsed = observationSchema.safeParse(body.raw);
   if (!parsed.success) { sendIssue(ctx, 400, parsed.error); return; }
-  if (parsed.data.field === "category" && !isMarketCategory(parsed.data.value)) {
-    sendJson(ctx.res, 400, { error: "Category must be one of the known categories" });
-    return;
-  }
+  const valueError = validateObservationValue(parsed.data.field, parsed.data.value);
+  if (valueError !== null) { sendJson(ctx.res, 400, { error: valueError }); return; }
   const provider = await withIntelligenceStore(ctx.deps.sandboxRoot, (store) => store.recordProviderObservation(providerId, {
     field: parsed.data.field,
     value: parsed.data.value,

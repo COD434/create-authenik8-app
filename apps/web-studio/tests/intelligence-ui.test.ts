@@ -47,6 +47,10 @@ const providerSummary = {
   category: "payments",
   website: "https://stripe.com",
   description: "Card payments API",
+  opportunityScore: 82,
+  opportunityRationale: "Clear API gap",
+  opportunityConfidence: "high",
+  opportunityStatus: "pursuing",
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-02T00:00:00.000Z",
   lastObservedAt: "2026-01-02T00:00:00.000Z",
@@ -200,6 +204,8 @@ describe("Market intelligence dialog", () => {
     expect(detail.textContent).toContain("2.9% + 30c");
     expect(detail.textContent).toContain("website: https://stripe.com");
     expect(detail.textContent).toContain("Changelog");
+    expect(detail.textContent).toContain("82 / 100");
+    expect(detail.textContent).toContain("Pursuing");
     expect((document.getElementById("intelligence-observation") as HTMLElement).hidden).toBe(false);
 
     const link = detail.querySelector("a") as HTMLAnchorElement | null;

@@ -11,7 +11,13 @@ import {
   openIntelligenceStore,
   setSqliteImporterForTests,
 } from "../src/intelligence/store.js";
-import { MARKET_CATEGORIES, PRICING_MODELS, SOURCE_KINDS } from "../src/intelligence/types.js";
+import {
+  MARKET_CATEGORIES,
+  OPPORTUNITY_CONFIDENCES,
+  OPPORTUNITY_STATUSES,
+  PRICING_MODELS,
+  SOURCE_KINDS,
+} from "../src/intelligence/types.js";
 
 // The driver is a builtin that Node 22.5-22.12 gates behind a flag; the suite
 // that needs it skips there instead of failing, while the unavailable-path
@@ -244,12 +250,45 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
       for (const value of MARKET_CATEGORIES) expect(definition("provider")).toContain(`'${value}'`);
       for (const value of PRICING_MODELS) expect(definition("service")).toContain(`'${value}'`);
       for (const value of SOURCE_KINDS) expect(definition("market_source")).toContain(`'${value}'`);
+      for (const value of OPPORTUNITY_CONFIDENCES) expect(definition("provider")).toContain(`'${value}'`);
+      for (const value of OPPORTUNITY_STATUSES) expect(definition("provider")).toContain(`'${value}'`);
 
       // The constraint itself, not just the text: an unknown kind must fail.
       expect(() => db.prepare("INSERT INTO market_source (id, kind, name, url, retrieved_at) VALUES (?, ?, ?, ?, ?)")
         .run("probe", "scraped", "Probe", null, new Date().toISOString())).toThrow(/CHECK constraint/);
     } finally {
       db.close();
+    }
+  });
+
+  it("records opportunity scoring as sourced observations and sorts by score", async () => {
+    const store = await openIntelligenceStore(root);
+    try {
+      const weak = await store.createProvider({ name: "Weak", category: "analytics", website: null, description: null, source });
+      const strong = await store.createProvider({ name: "Strong", category: "analytics", website: null, description: null, source });
+      const mid = await store.createProvider({ name: "Mid", category: "analytics", website: null, description: null, source });
+
+      await store.recordProviderObservation(weak.id, { field: "opportunityScore", value: "20", source });
+      await store.recordProviderObservation(weak.id, { field: "opportunityStatus", value: "parked", source });
+      await store.recordProviderObservation(mid.id, { field: "opportunityScore", value: "60", source });
+      await store.recordProviderObservation(mid.id, { field: "opportunityConfidence", value: "medium", source });
+      await store.recordProviderObservation(strong.id, { field: "opportunityScore", value: "90", source });
+      await store.recordProviderObservation(strong.id, { field: "opportunityRationale", value: "Clear gap in SMB payments", source });
+      await store.recordProviderObservation(strong.id, { field: "opportunityConfidence", value: "high", source });
+      const scored = await store.recordProviderObservation(strong.id, { field: "opportunityStatus", value: "pursuing", source });
+
+      expect(scored.opportunityScore).toBe(90);
+      expect(scored.opportunityRationale).toBe("Clear gap in SMB payments");
+      expect(scored.opportunityConfidence).toBe("high");
+      expect(scored.opportunityStatus).toBe("pursuing");
+      const scoreHistory = scored.observations.filter((entry) => entry.field === "opportunityScore");
+      expect(scoreHistory).toHaveLength(1);
+      expect(scoreHistory[0]?.source.name).toBe("Vendor site");
+
+      const ranked = await store.listProviders("analytics");
+      expect(ranked.map((provider) => provider.name)).toEqual(["Strong", "Mid", "Weak"]);
+    } finally {
+      store.close();
     }
   });
 

@@ -163,6 +163,40 @@ describe("market intelligence routes", () => {
     expect(list.providers.map((entry: { name: string }) => entry.name)).not.toContain("Attacker");
   });
 
+  it("records an opportunity assessment with validation and source", async () => {
+    const created = await post("/api/intelligence/providers", {
+      name: "Scored Co",
+      category: "ai-models",
+      source,
+    });
+    const provider = (await created.json()).provider;
+
+    const badScore = await post(`/api/intelligence/providers/${provider.id}/observations`, {
+      field: "opportunityScore",
+      value: "101",
+      source,
+    });
+    expect(badScore.status).toBe(400);
+    expect((await badScore.json()).error).toContain("Score");
+
+    const badConfidence = await post(`/api/intelligence/providers/${provider.id}/observations`, {
+      field: "opportunityConfidence",
+      value: "certain",
+      source,
+    });
+    expect(badConfidence.status).toBe(400);
+
+    const scored = await post(`/api/intelligence/providers/${provider.id}/observations`, {
+      field: "opportunityScore",
+      value: "82",
+      source: { kind: "manual", name: "Market note", url: null },
+    });
+    expect(scored.status).toBe(201);
+    const updated = (await scored.json()).provider;
+    expect(updated.opportunityScore).toBe(82);
+    expect(updated.observations.find((entry: { field: string }) => entry.field === "opportunityScore")?.source.name).toBe("Market note");
+  });
+
   it("keeps the database inside the sandbox .authenik8 directory", async () => {
     await post("/api/intelligence/providers", {
       name: "Locality Probe",

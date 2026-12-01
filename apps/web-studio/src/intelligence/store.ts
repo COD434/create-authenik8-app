@@ -7,11 +7,15 @@ import type { DatabaseSync } from "node:sqlite";
 import { migrate } from "./schema.js";
 import {
   isMarketCategory,
+  isOpportunityConfidence,
+  isOpportunityStatus,
   isPricingModel,
   type MarketCategory,
   type MarketSource,
   type Observation,
   type ObservationInput,
+  type OpportunityConfidence,
+  type OpportunityStatus,
   type PricingModel,
   type ProviderDetail,
   type ProviderInput,
@@ -140,6 +144,11 @@ function int(row: Row, key: string): number {
   return typeof value === "number" ? value : 0;
 }
 
+function nullableInt(row: Row, key: string): number | null {
+  const value = row[key];
+  return typeof value === "number" && Number.isInteger(value) ? value : null;
+}
+
 function toSourceKind(value: string): SourceKind {
   if (value === "manual" || value === "feed") return value;
   throw new Error(`Unknown market source kind in database: ${value}`);
@@ -153,6 +162,18 @@ function toMarketCategory(value: string): MarketCategory {
 function toPricingModel(value: string): PricingModel {
   if (isPricingModel(value)) return value;
   throw new Error(`Unknown pricing model in database: ${value}`);
+}
+
+function toOpportunityConfidence(value: string | null): OpportunityConfidence | null {
+  if (value === null) return null;
+  if (isOpportunityConfidence(value)) return value;
+  throw new Error(`Unknown opportunity confidence in database: ${value}`);
+}
+
+function toOpportunityStatus(value: string | null): OpportunityStatus | null {
+  if (value === null) return null;
+  if (isOpportunityStatus(value)) return value;
+  throw new Error(`Unknown opportunity status in database: ${value}`);
 }
 
 function toSource(row: Row): MarketSource {
@@ -172,6 +193,10 @@ function toProviderSummary(row: Row): ProviderSummary {
     category: toMarketCategory(text(row, "category")),
     website: nullableText(row, "website"),
     description: nullableText(row, "description"),
+    opportunityScore: nullableInt(row, "opportunity_score"),
+    opportunityRationale: nullableText(row, "opportunity_rationale"),
+    opportunityConfidence: toOpportunityConfidence(nullableText(row, "opportunity_confidence")),
+    opportunityStatus: toOpportunityStatus(nullableText(row, "opportunity_status")),
     createdAt: text(row, "created_at"),
     updatedAt: text(row, "updated_at"),
     lastObservedAt: text(row, "last_observed_at"),
@@ -219,17 +244,21 @@ function isUniqueViolation(error: unknown): boolean {
 }
 
 const LIST_PROVIDERS_SQL = `
-  SELECT p.id, p.name, p.category, p.website, p.description, p.created_at, p.updated_at, p.last_observed_at,
+  SELECT p.id, p.name, p.category, p.website, p.description,
+         p.opportunity_score, p.opportunity_rationale, p.opportunity_confidence, p.opportunity_status,
+         p.created_at, p.updated_at, p.last_observed_at,
          ms.id AS source_id, ms.kind AS source_kind, ms.name AS source_name, ms.url AS source_url, ms.retrieved_at AS source_retrieved_at,
          (SELECT COUNT(*) FROM service s WHERE s.provider_id = p.id) AS service_count
   FROM provider p
   JOIN market_source ms ON ms.id = p.source_id
   WHERE (? IS NULL OR p.category = ?)
-  ORDER BY p.name COLLATE NOCASE, p.id
+  ORDER BY p.opportunity_score IS NULL, p.opportunity_score DESC, p.name COLLATE NOCASE, p.id
 `;
 
 const GET_PROVIDER_SQL = `
-  SELECT p.id, p.name, p.category, p.website, p.description, p.created_at, p.updated_at, p.last_observed_at,
+  SELECT p.id, p.name, p.category, p.website, p.description,
+         p.opportunity_score, p.opportunity_rationale, p.opportunity_confidence, p.opportunity_status,
+         p.created_at, p.updated_at, p.last_observed_at,
          ms.id AS source_id, ms.kind AS source_kind, ms.name AS source_name, ms.url AS source_url, ms.retrieved_at AS source_retrieved_at,
          (SELECT COUNT(*) FROM service s WHERE s.provider_id = p.id) AS service_count
   FROM provider p
@@ -271,6 +300,10 @@ const PROVIDER_FIELD_UPDATES: Record<ProviderObservableField, string> = {
   category: "UPDATE provider SET category = ?, updated_at = ?, last_observed_at = ? WHERE id = ?",
   website: "UPDATE provider SET website = ?, updated_at = ?, last_observed_at = ? WHERE id = ?",
   description: "UPDATE provider SET description = ?, updated_at = ?, last_observed_at = ? WHERE id = ?",
+  opportunityScore: "UPDATE provider SET opportunity_score = ?, updated_at = ?, last_observed_at = ? WHERE id = ?",
+  opportunityRationale: "UPDATE provider SET opportunity_rationale = ?, updated_at = ?, last_observed_at = ? WHERE id = ?",
+  opportunityConfidence: "UPDATE provider SET opportunity_confidence = ?, updated_at = ?, last_observed_at = ? WHERE id = ?",
+  opportunityStatus: "UPDATE provider SET opportunity_status = ?, updated_at = ?, last_observed_at = ? WHERE id = ?",
 };
 
 function inTransaction(db: DatabaseSync, run: () => void): void {
@@ -347,12 +380,22 @@ function insertProvider(db: DatabaseSync, input: ProviderInput): string {
   return id;
 }
 
+function providerObservationValue(field: ProviderObservableField, value: string): string | number {
+  if (field !== "opportunityScore") return value;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > 100) {
+    throw new Error("Opportunity score must be an integer between 0 and 100");
+  }
+  return parsed;
+}
+
 function insertProviderObservation(db: DatabaseSync, providerId: string, input: ObservationInput): void {
   const observedAt = nowIso();
+  const boundValue = providerObservationValue(input.field, input.value);
   inTransaction(db, () => {
     requireProviderRow(db, providerId);
     const sourceId = resolveSource(db, input.source);
-    db.prepare(PROVIDER_FIELD_UPDATES[input.field]).run(input.value, observedAt, observedAt, providerId);
+    db.prepare(PROVIDER_FIELD_UPDATES[input.field]).run(boundValue, observedAt, observedAt, providerId);
     db.prepare(INSERT_OBSERVATION_SQL).run(randomUUID(), providerId, null, input.field, input.value, sourceId, observedAt);
   });
 }

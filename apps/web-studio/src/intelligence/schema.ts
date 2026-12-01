@@ -66,6 +66,14 @@ const MIGRATIONS: readonly string[] = [
   CREATE INDEX idx_observation_provider ON observation (provider_id, observed_at DESC);
   CREATE INDEX idx_observation_service ON observation (service_id, observed_at DESC);
   `,
+  `
+  -- Phase 2 (opportunity scoring): additive columns only, so existing rows and
+  -- old readers that ignore them keep working while the new code rolls out.
+  ALTER TABLE provider ADD COLUMN opportunity_score INTEGER CHECK (opportunity_score BETWEEN 0 AND 100);
+  ALTER TABLE provider ADD COLUMN opportunity_rationale TEXT;
+  ALTER TABLE provider ADD COLUMN opportunity_confidence TEXT CHECK (opportunity_confidence IN ('low', 'medium', 'high'));
+  ALTER TABLE provider ADD COLUMN opportunity_status TEXT CHECK (opportunity_status IN ('unscored', 'watching', 'qualified', 'pursuing', 'parked'));
+  `,
 ];
 
 /** The schema version this build writes. Mirrors MIGRATIONS.length. */

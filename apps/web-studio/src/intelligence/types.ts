@@ -1,5 +1,5 @@
 /**
- * Market Intelligence domain types (Phase 1, ADR-0002).
+ * Market Intelligence domain types (ADR-0002, Phase 1+2).
  *
  * Provenance is part of the model, not an afterthought: a provider or service
  * that cannot say where it came from is not representable here. Studio never
@@ -40,11 +40,29 @@ export const SOURCE_KINDS = ["manual", "feed"] as const;
 
 export type SourceKind = (typeof SOURCE_KINDS)[number];
 
+/** Phase 2: how confident the opportunity assessment is. */
+export const OPPORTUNITY_CONFIDENCES = ["low", "medium", "high"] as const;
+
+export type OpportunityConfidence = (typeof OPPORTUNITY_CONFIDENCES)[number];
+
+/** Phase 2: where a provider sits in the opportunity pipeline. */
+export const OPPORTUNITY_STATUSES = ["unscored", "watching", "qualified", "pursuing", "parked"] as const;
+
+export type OpportunityStatus = (typeof OPPORTUNITY_STATUSES)[number];
+
 /**
  * Provider fields an observation may update. Each entry has a fixed prepared
  * statement in the store, so no identifier is ever built from input.
  */
-export const PROVIDER_OBSERVABLE_FIELDS = ["category", "website", "description"] as const;
+export const PROVIDER_OBSERVABLE_FIELDS = [
+  "category",
+  "website",
+  "description",
+  "opportunityScore",
+  "opportunityRationale",
+  "opportunityConfidence",
+  "opportunityStatus",
+] as const;
 
 export type ProviderObservableField = (typeof PROVIDER_OBSERVABLE_FIELDS)[number];
 
@@ -54,6 +72,14 @@ export function isMarketCategory(value: string): value is MarketCategory {
 
 export function isPricingModel(value: string): value is PricingModel {
   return (PRICING_MODELS as readonly string[]).includes(value);
+}
+
+export function isOpportunityConfidence(value: string): value is OpportunityConfidence {
+  return (OPPORTUNITY_CONFIDENCES as readonly string[]).includes(value);
+}
+
+export function isOpportunityStatus(value: string): value is OpportunityStatus {
+  return (OPPORTUNITY_STATUSES as readonly string[]).includes(value);
 }
 
 /** Where a record came from. Every stored record references one of these. */
@@ -72,6 +98,11 @@ export type ProviderSummary = {
   category: MarketCategory;
   website: string | null;
   description: string | null;
+  /** Phase 2 opportunity assessment (all nullable until scored). */
+  opportunityScore: number | null;
+  opportunityRationale: string | null;
+  opportunityConfidence: OpportunityConfidence | null;
+  opportunityStatus: OpportunityStatus | null;
   createdAt: string;
   updatedAt: string;
   /** UTC ISO-8601 instant of the newest observation on this provider. */

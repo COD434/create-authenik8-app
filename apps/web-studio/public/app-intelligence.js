@@ -121,11 +121,12 @@ function renderIntelligenceProviders(providers) {
     item.dataset.id = provider.id;
     item.setAttribute("aria-pressed", "false");
     item.appendChild(intelligenceElement("span", "intelligence-item-name", provider.name));
+    const score = typeof provider.opportunityScore === "number" ? ` · score ${provider.opportunityScore}` : "";
     item.appendChild(
       intelligenceElement(
         "span",
         "intelligence-item-meta",
-        `${intelligenceLabel(String(provider.category))} · from ${provider.source.name}`,
+        `${intelligenceLabel(String(provider.category))}${score} · from ${provider.source.name}`,
       ),
     );
     item.addEventListener("click", () => {
@@ -160,6 +161,25 @@ function renderIntelligenceSource(provider) {
   intelligenceRow(sourceList, "Captured", intelligenceDate(provider.createdAt));
   intelligenceRow(sourceList, "Last observed", intelligenceDate(provider.lastObservedAt));
   intelligenceDetail.appendChild(sourceList);
+}
+
+function renderIntelligenceOpportunity(provider) {
+  intelligenceDetail.appendChild(intelligenceElement("h4", "intelligence-section-title", "Opportunity"));
+  const hasAssessment = provider.opportunityScore !== null
+    || provider.opportunityStatus !== null
+    || provider.opportunityConfidence !== null
+    || provider.opportunityRationale !== null;
+  if (!hasAssessment) {
+    intelligenceDetail.appendChild(intelligenceElement("p", "intelligence-empty", "Not scored yet. Record an opportunity observation with a source."));
+    return;
+  }
+  const list = document.createElement("dl");
+  list.className = "intelligence-source";
+  if (provider.opportunityScore !== null) intelligenceRow(list, "Score", `${provider.opportunityScore} / 100`);
+  if (provider.opportunityStatus !== null) intelligenceRow(list, "Status", intelligenceLabel(String(provider.opportunityStatus)));
+  if (provider.opportunityConfidence !== null) intelligenceRow(list, "Confidence", intelligenceLabel(String(provider.opportunityConfidence)));
+  if (provider.opportunityRationale !== null) intelligenceRow(list, "Rationale", provider.opportunityRationale);
+  intelligenceDetail.appendChild(list);
 }
 
 function renderIntelligenceServices(services) {
@@ -207,6 +227,7 @@ function renderIntelligenceDetail(provider) {
   }
   renderIntelligenceRecordHead(provider);
   renderIntelligenceSource(provider);
+  renderIntelligenceOpportunity(provider);
   renderIntelligenceServices(provider.services);
   renderIntelligenceHistory(provider.observations);
   intelligenceObservation.hidden = false;
