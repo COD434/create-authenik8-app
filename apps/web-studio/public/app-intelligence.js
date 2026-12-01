@@ -478,6 +478,46 @@ function renderOpportunityFactors(factors) {
   intelligenceDetail.appendChild(list);
 }
 
+function renderAiInterpretationForm(provider) {
+  const aiBlock = document.createElement("div");
+  aiBlock.className = "intelligence-capture";
+  aiBlock.appendChild(intelligenceElement("h5", "intelligence-section-title", "Record AI interpretation"));
+  aiBlock.appendChild(intelligenceElement("p", "intelligence-source-line", "AI interpretation is not confirmed fact. It must be labeled and sourced."));
+  const aiInput = document.createElement("textarea");
+  aiInput.rows = 3;
+  aiInput.maxLength = 2000;
+  aiInput.placeholder = "AI-generated interpretation (clearly label assumptions/unverified claims)...";
+  aiInput.className = "intelligence-ai-input";
+  const aiSource = document.createElement("input");
+  aiSource.type = "text";
+  aiSource.maxLength = 120;
+  aiSource.placeholder = "Source name (e.g. GPT-4o analysis)";
+  aiSource.className = "intelligence-ai-input";
+  const aiSave = document.createElement("button");
+  aiSave.type = "button";
+  aiSave.className = "btn-secondary intelligence-mini-btn";
+  aiSave.textContent = "Save AI interpretation";
+  aiSave.addEventListener("click", () => {
+    const summary = aiInput.value.trim();
+    const sourceName = aiSource.value.trim();
+    if (summary === "" || sourceName === "") { setIntelligenceStatus("AI interpretation and source name are required.", "error"); return; }
+    void (async () => {
+      try {
+        const body = await intelligenceRequest(`/api/intelligence/providers/${encodeURIComponent(provider.id)}/assessment`, {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ classification: provider.opportunityClassification ?? "UNCLASSIFIED", summary, kind: "ai", source: { kind: "manual", name: sourceName, url: null } }),
+        });
+        renderIntelligenceDetail(body.provider);
+        setIntelligenceStatus("AI interpretation saved with source attribution.", "ok");
+        await refreshIntelligence();
+        void refreshIntelligenceSummary();
+      } catch (error) { setIntelligenceStatus(error.message, "error"); }
+    })();
+  });
+  aiBlock.append(aiInput, aiSource, aiSave);
+  intelligenceDetail.appendChild(aiBlock);
+}
+
 function renderIntelligenceOpportunity(provider) {
   intelligenceDetail.appendChild(intelligenceElement("h4", "intelligence-section-title", "Opportunity"));
   const list = document.createElement("dl");
@@ -507,6 +547,8 @@ function renderIntelligenceOpportunity(provider) {
     actions.appendChild(btn);
   }
   intelligenceDetail.appendChild(actions);
+
+  renderAiInterpretationForm(provider);
 }
 
 function renderIntelligenceServices(services) {

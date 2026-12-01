@@ -4265,6 +4265,16 @@ input[type="checkbox"] { accent-color: var(--accent); }
   border-top: 1px solid var(--border);
 }
 .intelligence-report h5.intelligence-section-title { font-size: 11px; margin: 0; }
+.intelligence-ai-input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--elevated);
+  color: var(--text-1);
+  font: inherit;
+  font-size: 12px;
+}
 .intelligence-body[data-mode="business"] .intelligence-builder-only { display: none; }
 
 .intelligence-toolbar {

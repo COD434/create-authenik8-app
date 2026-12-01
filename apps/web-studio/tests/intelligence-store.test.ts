@@ -386,6 +386,25 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
     }
   });
 
+  it("records AI interpretation assessments with explicit kind and source", async () => {
+    const store = await openIntelligenceStore(root);
+    try {
+      const provider = await store.createProvider({ name: "AI Co", category: "ai-agents-and-chatbots", website: null, description: null, source });
+      const assessed = await store.assessProviderOpportunity(provider.id, {
+        classification: "EMERGING",
+        summary: "Model-generated hypothesis; needs validation.",
+        kind: "ai",
+        source: { kind: "manual", name: "GPT-4o analysis", url: null },
+      });
+      expect(assessed.opportunityClassification).toBe("EMERGING");
+      const snapshots = await store.listOpportunitySnapshots(provider.id);
+      expect(snapshots[0]?.kind).toBe("ai");
+      expect(snapshots[0]?.source.name).toBe("GPT-4o analysis");
+    } finally {
+      store.close();
+    }
+  });
+
   it("stores automation recipes with provenance and supports delete", async () => {
     const store = await openIntelligenceStore(root);
     try {
