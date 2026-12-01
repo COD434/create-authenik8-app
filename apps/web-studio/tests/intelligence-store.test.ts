@@ -378,6 +378,7 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
       expect(report?.classification).toBe("EMERGING");
       expect(report?.sections.some((s) => s.title === "Observed facts" && s.kind === "observed")).toBe(true);
       expect(report?.sections.some((s) => s.title === "Opportunity factors")).toBe(true);
+      expect(report?.sections.some((s) => s.title === "Recommended next actions" && s.kind === "calculated")).toBe(true);
       expect(report?.caveats.some((c) => c.includes("not confirmed demand"))).toBe(true);
       expect(report?.sources.some((s) => s.name === "Vendor site")).toBe(true);
     } finally {

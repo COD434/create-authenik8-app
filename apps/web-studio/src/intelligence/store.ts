@@ -832,6 +832,27 @@ function collectReportSources(detail: ProviderDetail, snapshots: OpportunitySnap
   return [...sources.values()];
 }
 
+function buildReportNextActions(detail: ProviderDetail): string[] {
+  const actions: string[] = [];
+  if (!detail.opportunityClassification) {
+    actions.push("Classify the opportunity (ESTABLISHED/EMERGING/UNDERSERVED/COMMODITISED) using sourced evidence.");
+  }
+  if (detail.services.length === 0) {
+    actions.push("Capture at least one service with pricing/deliverables and source attribution.");
+  }
+  if (detail.observations.length < 3) {
+    actions.push("Add more sourced observations to improve evidence quality before making build decisions.");
+  }
+  if (detail.opportunityClassification === "UNDERSERVED" || detail.opportunityClassification === "EMERGING") {
+    actions.push("Draft a scoped MVP plan in Studio; identify integrations, credentials, and validation signals.");
+  }
+  if (detail.opportunityClassification === "COMMODITISED") {
+    actions.push("Validate differentiation before building; avoid treating commodity supply as unmet demand.");
+  }
+  if (actions.length === 0) actions.push("Review evidence and decide: monitor, customise an existing automation, or plan a build.");
+  return actions.map((line) => `- ${line}`);
+}
+
 function buildReportSections(detail: ProviderDetail, snapshots: OpportunitySnapshot[]): IntelligenceReportSection[] {
   const observedLines = [
     `Provider: ${detail.name} (${detail.category})`,
@@ -858,6 +879,7 @@ function buildReportSections(detail: ProviderDetail, snapshots: OpportunitySnaps
   if (serviceLines.length > 0) sections.push({ title: "Observed services", kind: "observed", lines: serviceLines });
   if (factorLines.length > 0) sections.push({ title: "Opportunity factors", kind: "calculated", lines: factorLines });
   if (snapshotLines.length > 0) sections.push({ title: "Assessment history", kind: "calculated", lines: snapshotLines });
+  sections.push({ title: "Recommended next actions", kind: "calculated", lines: buildReportNextActions(detail) });
   return sections;
 }
 
