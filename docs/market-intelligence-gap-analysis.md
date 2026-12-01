@@ -51,7 +51,7 @@
 3. **Automation library v2:** template-like fields, verification status, version, Use/Customise actions, safer lifecycle states (design-time only unless explicitly approved).
 4. **Workspace UX:** Builder/Business entry points inside Studio, spec-aligned navigation, evidence/source display, opportunity-to-build flow improvements.
 5. **Agent/reporting:** structured evidence-backed reports and build planning, clearly labeled AI interpretation.
-6. **Execution lifecycle design (ADR first):** design-only/config/test states before any active execution; no hosted remote execution without separate trust-boundary approval.
+6. **Execution lifecycle design (ADR first):** design-only/config/test states before any active execution; no hosted remote execution without separate trust-boundary approval. **Status:** ADR-0009 drafted (design-only; no runtime execution enabled).
 
 ## Constraints
 
