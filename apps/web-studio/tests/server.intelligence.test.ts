@@ -215,6 +215,17 @@ describe("market intelligence routes", () => {
     const created = await post("/api/intelligence/automations", {
       name: "Competitive brief",
       description: "Research prompt",
+      businessProblem: "Teams lack market visibility",
+      intendedUsers: ["founders"],
+      requiredIntegrations: ["Slack"],
+      requiredAiModels: ["gpt-4o"],
+      configurationRequirements: "Slack webhook",
+      estimatedOperatingCost: "$20/mo",
+      technicalComplexity: "medium",
+      deploymentRequirements: "Node runtime",
+      verificationStatus: "reviewed",
+      version: "1.2.0",
+      creatorPublisher: "Authenik8",
       prompt: "Summarize the provider gaps",
       tags: ["research"],
       source,
@@ -222,6 +233,9 @@ describe("market intelligence routes", () => {
     expect(created.status).toBe(201);
     const recipe = (await created.json()).recipe;
     expect(recipe.source.name).toBe("Vendor site");
+    expect(recipe.verificationStatus).toBe("reviewed");
+    expect(recipe.version).toBe("1.2.0");
+    expect(recipe.technicalComplexity).toBe("medium");
 
     const list = await (await fetch(`${base}/api/intelligence/automations`)).json();
     expect(list.recipes.some((entry: { name: string }) => entry.name === "Competitive brief")).toBe(true);

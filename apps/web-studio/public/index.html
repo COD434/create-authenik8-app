@@ -693,6 +693,25 @@
               <label class="field" for="intelligence-recipe-tags"><span class="field-label">Tags</span><input id="intelligence-recipe-tags" maxlength="200" placeholder="research, mvp (comma separated)" /></label>
             </div>
             <label class="field" for="intelligence-recipe-description"><span class="field-label">Description</span><input id="intelligence-recipe-description" maxlength="4000" placeholder="What this recipe is for" /></label>
+            <label class="field" for="intelligence-recipe-problem"><span class="field-label">Business problem</span><input id="intelligence-recipe-problem" maxlength="4000" placeholder="What business problem it solves" /></label>
+            <div class="intelligence-capture-grid">
+              <label class="field" for="intelligence-recipe-users"><span class="field-label">Intended users</span><input id="intelligence-recipe-users" maxlength="400" placeholder="ops, founders (comma separated)" /></label>
+              <label class="field" for="intelligence-recipe-integrations"><span class="field-label">Required integrations</span><input id="intelligence-recipe-integrations" maxlength="400" placeholder="Slack, Gmail (comma separated)" /></label>
+            </div>
+            <div class="intelligence-capture-grid">
+              <label class="field" for="intelligence-recipe-models"><span class="field-label">Required AI models</span><input id="intelligence-recipe-models" maxlength="400" placeholder="GPT-4o, Claude (comma separated)" /></label>
+              <label class="field" for="intelligence-recipe-cost"><span class="field-label">Estimated operating cost</span><input id="intelligence-recipe-cost" maxlength="240" placeholder="e.g. ~$20/mo" /></label>
+            </div>
+            <div class="intelligence-capture-grid">
+              <label class="field" for="intelligence-recipe-complexity"><span class="field-label">Technical complexity</span><select id="intelligence-recipe-complexity"><option value="">Unspecified</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+              <label class="field" for="intelligence-recipe-verification"><span class="field-label">Verification status</span><select id="intelligence-recipe-verification"><option value="draft">Draft</option><option value="reviewed">Reviewed</option><option value="verified">Verified</option></select></label>
+            </div>
+            <div class="intelligence-capture-grid">
+              <label class="field" for="intelligence-recipe-version"><span class="field-label">Version</span><input id="intelligence-recipe-version" maxlength="40" placeholder="1.0.0" /></label>
+              <label class="field" for="intelligence-recipe-publisher"><span class="field-label">Creator / publisher</span><input id="intelligence-recipe-publisher" maxlength="120" placeholder="Team or author" /></label>
+            </div>
+            <label class="field" for="intelligence-recipe-config"><span class="field-label">Configuration requirements</span><input id="intelligence-recipe-config" maxlength="4000" placeholder="API keys, env vars, accounts..." /></label>
+            <label class="field" for="intelligence-recipe-deployment"><span class="field-label">Deployment requirements</span><input id="intelligence-recipe-deployment" maxlength="4000" placeholder="Hosting, runtime, services..." /></label>
             <label class="field" for="intelligence-recipe-prompt"><span class="field-label">Prompt</span><textarea id="intelligence-recipe-prompt" rows="3" maxlength="20000" placeholder="The prompt to prefill in Studio..."></textarea></label>
             <div class="intelligence-capture-grid">
               <label class="field" for="intelligence-recipe-source"><span class="field-label">Source name</span><input id="intelligence-recipe-source" maxlength="120" placeholder="e.g. team playbook" /></label>

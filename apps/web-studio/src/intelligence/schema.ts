@@ -220,6 +220,20 @@ const MIGRATIONS: readonly MigrationStep[] = [
   );
   CREATE INDEX idx_opportunity_snapshot_provider ON opportunity_snapshot (provider_id, created_at DESC);
   `,
+  `
+  -- Phase 8 / spec alignment: automation library v2 fields.
+  ALTER TABLE automation_recipe ADD COLUMN business_problem TEXT;
+  ALTER TABLE automation_recipe ADD COLUMN intended_users_json TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE automation_recipe ADD COLUMN required_integrations_json TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE automation_recipe ADD COLUMN required_ai_models_json TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE automation_recipe ADD COLUMN configuration_requirements TEXT;
+  ALTER TABLE automation_recipe ADD COLUMN estimated_operating_cost TEXT;
+  ALTER TABLE automation_recipe ADD COLUMN technical_complexity TEXT CHECK (technical_complexity IN ('low', 'medium', 'high'));
+  ALTER TABLE automation_recipe ADD COLUMN deployment_requirements TEXT;
+  ALTER TABLE automation_recipe ADD COLUMN verification_status TEXT NOT NULL DEFAULT 'draft' CHECK (verification_status IN ('draft', 'reviewed', 'verified'));
+  ALTER TABLE automation_recipe ADD COLUMN version TEXT NOT NULL DEFAULT '1.0.0';
+  ALTER TABLE automation_recipe ADD COLUMN creator_publisher TEXT;
+  `,
 ];
 
 /** The schema version this build writes. Mirrors MIGRATIONS.length. */

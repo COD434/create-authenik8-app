@@ -12,6 +12,8 @@ import {
   setSqliteImporterForTests,
 } from "../src/intelligence/store.js";
 import {
+  AUTOMATION_COMPLEXITIES,
+  AUTOMATION_VERIFICATION_STATUSES,
   DEFAULT_MARKET_CATEGORIES,
   OPPORTUNITY_CONFIDENCES,
   OPPORTUNITY_STATUSES,
@@ -251,6 +253,8 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
       for (const value of SOURCE_KINDS) expect(definition("market_source")).toContain(`'${value}'`);
       for (const value of OPPORTUNITY_CONFIDENCES) expect(definition("provider")).toContain(`'${value}'`);
       for (const value of OPPORTUNITY_STATUSES) expect(definition("provider")).toContain(`'${value}'`);
+      for (const value of AUTOMATION_COMPLEXITIES) expect(definition("automation_recipe")).toContain(`'${value}'`);
+      for (const value of AUTOMATION_VERIFICATION_STATUSES) expect(definition("automation_recipe")).toContain(`'${value}'`);
 
       const seeded = db.prepare("SELECT slug FROM market_category ORDER BY sort_order, slug").all().map((row) => row.slug);
       expect(seeded).toEqual([...DEFAULT_MARKET_CATEGORIES]);
@@ -368,6 +372,17 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
       const recipe = await store.createAutomationRecipe({
         name: "Gap brief",
         description: "Summarize gaps",
+        businessProblem: "Teams miss market gaps",
+        intendedUsers: ["founders"],
+        requiredIntegrations: ["Slack"],
+        requiredAiModels: ["gpt-4o"],
+        configurationRequirements: "Slack webhook",
+        estimatedOperatingCost: "$20/mo",
+        technicalComplexity: "medium",
+        deploymentRequirements: "Node runtime",
+        verificationStatus: "reviewed",
+        version: "1.1.0",
+        creatorPublisher: "Authenik8",
         prompt: "Analyze gaps for {{provider}}",
         tags: ["research", "mvp"],
         source,
@@ -375,14 +390,19 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
       expect(recipe.name).toBe("Gap brief");
       expect(recipe.tags).toEqual(["research", "mvp"]);
       expect(recipe.source.name).toBe("Vendor site");
+      expect(recipe.verificationStatus).toBe("reviewed");
+      expect(recipe.version).toBe("1.1.0");
+      expect(recipe.requiredIntegrations).toEqual(["Slack"]);
 
       expect((await store.listAutomationRecipes()).map((entry) => entry.name)).toEqual(["Gap brief"]);
       expect((await store.getAutomationRecipe(recipe.id))?.id).toBe(recipe.id);
       expect(await store.deleteAutomationRecipe(recipe.id)).toBe(true);
       expect(await store.getAutomationRecipe(recipe.id)).toBeNull();
 
-      await expect(store.createAutomationRecipe({ name: "Gap brief", description: null, prompt: "x", tags: [], source }))
-        .resolves.toMatchObject({ name: "Gap brief" });
+      const defaults = await store.createAutomationRecipe({ name: "Gap brief", description: null, prompt: "x", tags: [], source });
+      expect(defaults.verificationStatus).toBe("draft");
+      expect(defaults.version).toBe("1.0.0");
+      expect(defaults.intendedUsers).toEqual([]);
       await expect(store.createAutomationRecipe({ name: "gap brief", description: null, prompt: "y", tags: [], source }))
         .rejects.toBeInstanceOf(DuplicateRecordError);
     } finally {

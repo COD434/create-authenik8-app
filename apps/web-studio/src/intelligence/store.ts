@@ -12,6 +12,8 @@ import {
   isPricingModel,
   type AutomationRecipe,
   type AutomationRecipeInput,
+  type AutomationTechnicalComplexity,
+  type AutomationVerificationStatus,
   type MarketCategory,
   type MarketCategoryInfo,
   type MarketSource,
@@ -606,17 +608,23 @@ const SUMMARY_RECENT_OBSERVATIONS_SQL = `
   LIMIT ?
 `;
 
+const RECIPE_SELECT = `
+  r.id, r.name, r.description, r.business_problem, r.intended_users_json, r.required_integrations_json,
+  r.required_ai_models_json, r.configuration_requirements, r.estimated_operating_cost, r.technical_complexity,
+  r.deployment_requirements, r.verification_status, r.version, r.creator_publisher,
+  r.prompt, r.tags_json, r.created_at, r.updated_at,
+  ms.id AS source_id, ms.kind AS source_kind, ms.name AS source_name, ms.url AS source_url, ms.retrieved_at AS source_retrieved_at
+`;
+
 const LIST_RECIPES_SQL = `
-  SELECT r.id, r.name, r.description, r.prompt, r.tags_json, r.created_at, r.updated_at,
-         ms.id AS source_id, ms.kind AS source_kind, ms.name AS source_name, ms.url AS source_url, ms.retrieved_at AS source_retrieved_at
+  SELECT ${RECIPE_SELECT}
   FROM automation_recipe r
   JOIN market_source ms ON ms.id = r.source_id
   ORDER BY r.name COLLATE NOCASE, r.id
 `;
 
 const GET_RECIPE_SQL = `
-  SELECT r.id, r.name, r.description, r.prompt, r.tags_json, r.created_at, r.updated_at,
-         ms.id AS source_id, ms.kind AS source_kind, ms.name AS source_name, ms.url AS source_url, ms.retrieved_at AS source_retrieved_at
+  SELECT ${RECIPE_SELECT}
   FROM automation_recipe r
   JOIN market_source ms ON ms.id = r.source_id
   WHERE r.id = ?
@@ -663,11 +671,32 @@ function toTags(value: string): string[] {
   return toStringArray(value);
 }
 
+function toAutomationComplexity(value: string | null): AutomationTechnicalComplexity | null {
+  if (value === "low" || value === "medium" || value === "high") return value;
+  return null;
+}
+
+function toAutomationVerificationStatus(value: string): AutomationVerificationStatus {
+  if (value === "reviewed" || value === "verified") return value;
+  return "draft";
+}
+
 function toAutomationRecipe(row: Row): AutomationRecipe {
   return {
     id: text(row, "id"),
     name: text(row, "name"),
     description: nullableText(row, "description"),
+    businessProblem: nullableText(row, "business_problem"),
+    intendedUsers: toStringArray(text(row, "intended_users_json")),
+    requiredIntegrations: toStringArray(text(row, "required_integrations_json")),
+    requiredAiModels: toStringArray(text(row, "required_ai_models_json")),
+    configurationRequirements: nullableText(row, "configuration_requirements"),
+    estimatedOperatingCost: nullableText(row, "estimated_operating_cost"),
+    technicalComplexity: toAutomationComplexity(nullableText(row, "technical_complexity")),
+    deploymentRequirements: nullableText(row, "deployment_requirements"),
+    verificationStatus: toAutomationVerificationStatus(text(row, "verification_status")),
+    version: text(row, "version"),
+    creatorPublisher: nullableText(row, "creator_publisher"),
     prompt: text(row, "prompt"),
     tags: toTags(text(row, "tags_json")),
     createdAt: text(row, "created_at"),
@@ -679,12 +708,26 @@ function toAutomationRecipe(row: Row): AutomationRecipe {
 function insertAutomationRecipe(db: DatabaseSync, input: AutomationRecipeInput): AutomationRecipe {
   const id = randomUUID();
   const createdAt = nowIso();
+  const verificationStatus = input.verificationStatus ?? "draft";
+  const version = input.version?.trim() || "1.0.0";
   inTransaction(db, () => {
     const sourceId = resolveSource(db, input.source);
     try {
       db.prepare(
-        "INSERT INTO automation_recipe (id, name, description, prompt, tags_json, source_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      ).run(id, input.name, input.description, input.prompt, JSON.stringify(input.tags), sourceId, createdAt, createdAt);
+        `INSERT INTO automation_recipe (
+          id, name, description, business_problem, intended_users_json, required_integrations_json,
+          required_ai_models_json, configuration_requirements, estimated_operating_cost, technical_complexity,
+          deployment_requirements, verification_status, version, creator_publisher,
+          prompt, tags_json, source_id, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        id, input.name, input.description ?? null, input.businessProblem ?? null,
+        JSON.stringify(input.intendedUsers ?? []), JSON.stringify(input.requiredIntegrations ?? []),
+        JSON.stringify(input.requiredAiModels ?? []), input.configurationRequirements ?? null,
+        input.estimatedOperatingCost ?? null, input.technicalComplexity ?? null,
+        input.deploymentRequirements ?? null, verificationStatus, version, input.creatorPublisher ?? null,
+        input.prompt, JSON.stringify(input.tags), sourceId, createdAt, createdAt,
+      );
     } catch (error) {
       if (isUniqueViolation(error)) throw new DuplicateRecordError(`An automation recipe named "${input.name}" already exists.`);
       throw error;

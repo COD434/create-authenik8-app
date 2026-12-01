@@ -581,9 +581,17 @@ function parseRecipeTags(value) {
   return value.split(",").map((entry) => entry.trim()).filter((entry) => entry.length > 0).slice(0, 12);
 }
 
-function runAutomationRecipe(recipe) {
+function parseRecipeList(value, max = 20) {
+  return value.split(",").map((entry) => entry.trim()).filter((entry) => entry.length > 0).slice(0, max);
+}
+
+function runAutomationRecipe(recipe, mode) {
   closeIntelligence();
-  promptEl.value = recipe.prompt;
+  const isUse = mode === "use";
+  const header = isUse
+    ? `Use this automation template: ${recipe.name}\n\nBusiness problem: ${recipe.businessProblem || "Not specified"}\nConfiguration requirements: ${recipe.configurationRequirements || "Not specified"}\nDeployment requirements: ${recipe.deploymentRequirements || "Not specified"}\n\nPlease help me configure and run this automation safely. Review requirements before taking action.\n\nTemplate prompt:\n`
+    : `Customise this automation template: ${recipe.name}\n\nPlease adapt this automation for my needs. Keep provenance and verification status visible.\n\nTemplate prompt:\n`;
+  promptEl.value = `${header}${recipe.prompt}`;
   promptEl.style.height = "auto";
   promptEl.style.height = `${Math.min(promptEl.scrollHeight, 180)}px`;
   promptEl.focus();
@@ -613,26 +621,49 @@ function renderIntelligenceRecipes(recipes) {
     const head = document.createElement("div");
     head.className = "intelligence-service-head";
     head.appendChild(intelligenceElement("span", "intelligence-service-name", recipe.name));
+    const status = document.createElement("span");
+    status.className = "intelligence-chip";
+    status.textContent = `${recipe.verificationStatus || "draft"} · v${recipe.version || "1.0.0"}`;
+    head.appendChild(status);
+    card.appendChild(head);
+
+    if (recipe.description) card.appendChild(intelligenceElement("p", "intelligence-desc", recipe.description));
+    if (recipe.businessProblem) card.appendChild(intelligenceElement("p", "intelligence-source-line", `Problem: ${recipe.businessProblem}`));
+    const meta = [];
+    if (recipe.technicalComplexity) meta.push(`Complexity: ${recipe.technicalComplexity}`);
+    if (recipe.estimatedOperatingCost) meta.push(`Cost: ${recipe.estimatedOperatingCost}`);
+    if (recipe.creatorPublisher) meta.push(`Publisher: ${recipe.creatorPublisher}`);
+    if (meta.length > 0) card.appendChild(intelligenceElement("p", "intelligence-source-line", meta.join(" · ")));
+    if (Array.isArray(recipe.requiredIntegrations) && recipe.requiredIntegrations.length > 0) {
+      card.appendChild(intelligenceElement("p", "intelligence-source-line", `Integrations: ${recipe.requiredIntegrations.join(", ")}`));
+    }
+    if (Array.isArray(recipe.requiredAiModels) && recipe.requiredAiModels.length > 0) {
+      card.appendChild(intelligenceElement("p", "intelligence-source-line", `AI models: ${recipe.requiredAiModels.join(", ")}`));
+    }
+    if (Array.isArray(recipe.tags) && recipe.tags.length > 0) {
+      card.appendChild(intelligenceElement("p", "intelligence-source-line", `Tags: ${recipe.tags.join(", ")}`));
+    }
+    card.appendChild(intelligenceElement("p", "intelligence-source-line", `Source: ${recipe.source.name}`));
+
     const actions = document.createElement("div");
     actions.className = "intelligence-recipe-actions";
-    const runBtn = document.createElement("button");
-    runBtn.type = "button";
-    runBtn.className = "btn-primary intelligence-mini-btn";
-    runBtn.textContent = "Run in Studio";
-    runBtn.addEventListener("click", () => runAutomationRecipe(recipe));
+    const useBtn = document.createElement("button");
+    useBtn.type = "button";
+    useBtn.className = "btn-primary intelligence-mini-btn";
+    useBtn.textContent = "Use automation";
+    useBtn.addEventListener("click", () => runAutomationRecipe(recipe, "use"));
+    const customBtn = document.createElement("button");
+    customBtn.type = "button";
+    customBtn.className = "btn-secondary intelligence-mini-btn";
+    customBtn.textContent = "Customise";
+    customBtn.addEventListener("click", () => runAutomationRecipe(recipe, "customise"));
     const delBtn = document.createElement("button");
     delBtn.type = "button";
     delBtn.className = "btn-secondary intelligence-mini-btn";
     delBtn.textContent = "Delete";
     delBtn.addEventListener("click", () => { void deleteAutomationRecipe(recipe.id); });
-    actions.append(runBtn, delBtn);
-    head.appendChild(actions);
-    card.appendChild(head);
-    if (recipe.description) card.appendChild(intelligenceElement("p", "intelligence-desc", recipe.description));
-    if (Array.isArray(recipe.tags) && recipe.tags.length > 0) {
-      card.appendChild(intelligenceElement("p", "intelligence-source-line", `Tags: ${recipe.tags.join(", ")}`));
-    }
-    card.appendChild(intelligenceElement("p", "intelligence-source-line", `Source: ${recipe.source.name}`));
+    actions.append(useBtn, customBtn, delBtn);
+    card.appendChild(actions);
     intelligenceRecipes.appendChild(card);
   }
 }
@@ -662,6 +693,7 @@ async function captureIntelligenceRecipe(event) {
     setIntelligenceStatus("Recipe name, prompt, and source are required.", "error");
     return;
   }
+  const complexity = document.getElementById("intelligence-recipe-complexity").value;
   try {
     await intelligenceRequest("/api/intelligence/automations", {
       method: "POST",
@@ -669,6 +701,17 @@ async function captureIntelligenceRecipe(event) {
       body: JSON.stringify({
         name,
         description: document.getElementById("intelligence-recipe-description").value.trim() || null,
+        businessProblem: document.getElementById("intelligence-recipe-problem").value.trim() || null,
+        intendedUsers: parseRecipeList(document.getElementById("intelligence-recipe-users").value),
+        requiredIntegrations: parseRecipeList(document.getElementById("intelligence-recipe-integrations").value, 30),
+        requiredAiModels: parseRecipeList(document.getElementById("intelligence-recipe-models").value),
+        configurationRequirements: document.getElementById("intelligence-recipe-config").value.trim() || null,
+        estimatedOperatingCost: document.getElementById("intelligence-recipe-cost").value.trim() || null,
+        technicalComplexity: complexity === "" ? null : complexity,
+        deploymentRequirements: document.getElementById("intelligence-recipe-deployment").value.trim() || null,
+        verificationStatus: document.getElementById("intelligence-recipe-verification").value || "draft",
+        version: document.getElementById("intelligence-recipe-version").value.trim() || null,
+        creatorPublisher: document.getElementById("intelligence-recipe-publisher").value.trim() || null,
         prompt,
         tags: parseRecipeTags(document.getElementById("intelligence-recipe-tags").value),
         source: {

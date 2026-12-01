@@ -265,11 +265,28 @@ export type WorkspaceSummary = {
   recentObservations: Observation[];
 };
 
-/** Phase 5: reusable local automation recipe (no background execution). */
+/** Phase 5/8: reusable local automation recipe (no background execution). */
+export const AUTOMATION_COMPLEXITIES = ["low", "medium", "high"] as const;
+export type AutomationTechnicalComplexity = (typeof AUTOMATION_COMPLEXITIES)[number];
+
+export const AUTOMATION_VERIFICATION_STATUSES = ["draft", "reviewed", "verified"] as const;
+export type AutomationVerificationStatus = (typeof AUTOMATION_VERIFICATION_STATUSES)[number];
+
 export type AutomationRecipe = {
   id: string;
   name: string;
   description: string | null;
+  businessProblem: string | null;
+  intendedUsers: string[];
+  requiredIntegrations: string[];
+  requiredAiModels: string[];
+  configurationRequirements: string | null;
+  estimatedOperatingCost: string | null;
+  technicalComplexity: AutomationTechnicalComplexity | null;
+  deploymentRequirements: string | null;
+  verificationStatus: AutomationVerificationStatus;
+  version: string;
+  creatorPublisher: string | null;
   prompt: string;
   tags: string[];
   createdAt: string;
@@ -280,6 +297,17 @@ export type AutomationRecipe = {
 export type AutomationRecipeInput = {
   name: string;
   description: string | null;
+  businessProblem?: string | null;
+  intendedUsers?: string[];
+  requiredIntegrations?: string[];
+  requiredAiModels?: string[];
+  configurationRequirements?: string | null;
+  estimatedOperatingCost?: string | null;
+  technicalComplexity?: AutomationTechnicalComplexity | null;
+  deploymentRequirements?: string | null;
+  verificationStatus?: AutomationVerificationStatus;
+  version?: string | null;
+  creatorPublisher?: string | null;
   prompt: string;
   tags: string[];
   source: SourceInput;
