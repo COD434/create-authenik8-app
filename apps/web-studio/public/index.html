@@ -106,6 +106,14 @@
           </button>
         </section>
 
+        <section class="nav-group" aria-labelledby="nav-research">
+          <h2 id="nav-research" class="group-label">Research</h2>
+          <button id="intelligence-btn" class="nav-item" type="button" title="Providers and services you captured, with their sources" aria-haspopup="dialog" aria-controls="intelligence-overlay">
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.4 13.4V9.2M6.1 13.4V5.6M9.8 13.4V7.8M13.5 13.4V3.2"/></svg>
+            <span class="nav-label">Market intelligence</span>
+          </button>
+        </section>
+
         <section class="nav-group" aria-labelledby="nav-ship">
           <h2 id="nav-ship" class="group-label">Ship</h2>
           <button id="ship-btn" class="nav-item" type="button" title="GitHub, data, and deployment integrations">
@@ -558,6 +566,112 @@
     </div>
   </div>
 
+  <div id="intelligence-overlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="intelligence-title" hidden>
+    <div class="modal agent-modal intelligence-modal">
+      <header class="modal-head">
+        <div class="modal-title">
+          <span class="modal-icon" aria-hidden="true">
+            <svg class="icon" viewBox="0 0 16 16"><path d="M2.4 13.4V9.2M6.1 13.4V5.6M9.8 13.4V7.8M13.5 13.4V3.2"/></svg>
+          </span>
+          <div>
+            <h2 id="intelligence-title">Market intelligence</h2>
+            <p>Providers and services you captured, and where each fact came from.</p>
+          </div>
+        </div>
+        <button id="intelligence-close" class="icon-btn modal-close" type="button" title="Close" aria-label="Close">
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.4 4.4 7.2 7.2m0-7.2-7.2 7.2"/></svg>
+        </button>
+      </header>
+
+      <div class="modal-body intelligence-body">
+        <p class="intelligence-note">Studio does not scrape. Type in what you read and name the source; every record keeps it. Stored locally in <code>.authenik8/market-intelligence.db</code>.</p>
+
+        <div class="intelligence-toolbar">
+          <label class="field" for="intelligence-search">
+            <span class="field-label">Search</span>
+            <input id="intelligence-search" type="search" maxlength="120" placeholder="Filter by name" />
+          </label>
+          <label class="field" for="intelligence-category">
+            <span class="field-label">Category</span>
+            <select id="intelligence-category"><option value="">All categories</option></select>
+          </label>
+          <button id="intelligence-capture-toggle" class="btn-primary intelligence-capture-toggle" type="button" aria-expanded="false" aria-controls="intelligence-capture">Capture provider</button>
+        </div>
+
+        <form id="intelligence-capture" class="intelligence-capture" hidden>
+          <div class="intelligence-capture-grid">
+            <label class="field" for="intelligence-name">
+              <span class="field-label">Provider name</span>
+              <input id="intelligence-name" maxlength="120" placeholder="e.g. Stripe" />
+            </label>
+            <label class="field" for="intelligence-provider-category">
+              <span class="field-label">Category</span>
+              <select id="intelligence-provider-category"></select>
+            </label>
+            <label class="field" for="intelligence-website">
+              <span class="field-label">Website</span>
+              <input id="intelligence-website" maxlength="500" placeholder="https://example.com" />
+            </label>
+            <label class="field" for="intelligence-description">
+              <span class="field-label">What it does</span>
+              <input id="intelligence-description" maxlength="4000" placeholder="One line you would repeat to a teammate" />
+            </label>
+            <label class="field" for="intelligence-source-name">
+              <span class="field-label">Source name</span>
+              <input id="intelligence-source-name" maxlength="120" placeholder="e.g. their pricing page" />
+            </label>
+            <label class="field" for="intelligence-source-url">
+              <span class="field-label">Source URL</span>
+              <input id="intelligence-source-url" maxlength="500" placeholder="https://example.com/pricing" />
+            </label>
+          </div>
+          <p class="field-note">The source is required: a record without a source is not saved.</p>
+          <div class="modal-actions">
+            <button id="intelligence-capture-cancel" class="btn-secondary" type="button">Cancel</button>
+            <button id="intelligence-capture-save" class="btn-primary" type="submit">Save record</button>
+          </div>
+        </form>
+
+        <p id="intelligence-status" class="key-status intelligence-status" role="status" hidden></p>
+
+        <div class="intelligence-layout">
+          <div id="intelligence-list" class="intelligence-list" role="group" aria-label="Captured providers"></div>
+          <div class="intelligence-detail-column">
+            <div id="intelligence-detail" class="intelligence-detail" aria-live="polite"></div>
+            <form id="intelligence-observation" class="intelligence-observation" hidden>
+              <h3 class="intelligence-section-title">Record an observation</h3>
+              <div class="intelligence-observation-grid">
+                <label class="field" for="intelligence-observation-field">
+                  <span class="field-label">Field</span>
+                  <select id="intelligence-observation-field">
+                    <option value="description">Description</option>
+                    <option value="website">Website</option>
+                    <option value="category">Category</option>
+                  </select>
+                </label>
+                <label class="field" for="intelligence-observation-value">
+                  <span class="field-label">New value</span>
+                  <input id="intelligence-observation-value" maxlength="4000" placeholder="What the source says now" />
+                </label>
+                <label class="field" for="intelligence-observation-source">
+                  <span class="field-label">Source name</span>
+                  <input id="intelligence-observation-source" maxlength="120" placeholder="e.g. changelog" />
+                </label>
+                <label class="field" for="intelligence-observation-source-url">
+                  <span class="field-label">Source URL</span>
+                  <input id="intelligence-observation-source-url" maxlength="500" placeholder="https://example.com/changelog" />
+                </label>
+              </div>
+              <div class="modal-actions">
+                <button id="intelligence-observation-save" class="btn-primary" type="submit">Record observation</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="ship-overlay" class="overlay" role="dialog" aria-modal="true" aria-label="Ship project" hidden>
     <div class="modal ship-modal">
       <header class="modal-head">
@@ -863,6 +977,7 @@
 <script src="/studio/app-run.js"></script>
 <script src="/studio/app-shell.js"></script>
 <script src="/studio/app-ship.js"></script>
+<script src="/studio/app-intelligence.js"></script>
 <script src="/studio/app-palette.js"></script>
 <script src="/studio/app-boot.js"></script>
 </body>

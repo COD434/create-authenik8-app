@@ -24,6 +24,7 @@ const STUDIO_APP_SCRIPTS = [
   "run",
   "shell",
   "ship",
+  "intelligence",
   "palette",
   "boot",
 ] as const;

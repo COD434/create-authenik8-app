@@ -1,0 +1,194 @@
+import { stat } from "node:fs/promises";
+import path from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+import { setSqliteImporterForTests } from "../src/intelligence/store.js";
+import { MARKET_CATEGORIES } from "../src/intelligence/types.js";
+import { base, sandbox } from "./support/studio-harness.js";
+
+const source = { kind: "manual", name: "Vendor site", url: "https://example.com/pricing" };
+
+function post(route: string, body: unknown, origin = base): Promise<Response> {
+  return fetch(`${base}${route}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin },
+    body: JSON.stringify(body),
+  });
+}
+
+describe("market intelligence routes", () => {
+  it("serves the category list the UI is built from", async () => {
+    const res = await fetch(`${base}/api/intelligence/categories`);
+    expect(res.status).toBe(200);
+    expect((await res.json()).categories).toEqual([...MARKET_CATEGORIES]);
+  });
+
+  it("rejects a capture that cannot say where it came from", async () => {
+    const res = await post("/api/intelligence/providers", {
+      name: "Sourceless",
+      category: "payments",
+    });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toContain("source");
+  });
+
+  it("captures, discovers, and inspects a provider with its provenance", async () => {
+    const created = await post("/api/intelligence/providers", {
+      name: "Stripe",
+      category: "payments",
+      website: "https://stripe.com",
+      description: "Card payments API",
+      source,
+    });
+    expect(created.status).toBe(201);
+    const provider = (await created.json()).provider;
+    expect(provider.name).toBe("Stripe");
+    expect(provider.source).toEqual({
+      id: expect.any(String),
+      kind: "manual",
+      name: "Vendor site",
+      url: "https://example.com/pricing",
+      retrievedAt: expect.any(String),
+    });
+    expect(provider.observations.length).toBeGreaterThanOrEqual(3);
+
+    const list = await (await fetch(`${base}/api/intelligence/providers`)).json();
+    expect(list.providers.map((entry: { name: string }) => entry.name)).toContain("Stripe");
+
+    const filtered = await (await fetch(`${base}/api/intelligence/providers?category=payments`)).json();
+    expect(filtered.providers.map((entry: { name: string }) => entry.name)).toEqual(["Stripe"]);
+    expect((await (await fetch(`${base}/api/intelligence/providers?category=commerce`)).json()).providers).toEqual([]);
+
+    const detail = await (await fetch(`${base}/api/intelligence/providers/${provider.id}`)).json();
+    expect(detail.provider.id).toBe(provider.id);
+    expect(detail.provider.source.name).toBe("Vendor site");
+    expect(detail.provider.services).toEqual([]);
+    expect(detail.provider.observations[0].source.name).toBe("Vendor site");
+
+    expect((await fetch(`${base}/api/intelligence/providers/00000000-0000-4000-8000-000000000000`)).status).toBe(404);
+  });
+
+  it("records an observation and a service, both with their own source", async () => {
+    const created = await post("/api/intelligence/providers", {
+      name: "Vercel",
+      category: "infrastructure",
+      source,
+    });
+    const provider = (await created.json()).provider;
+
+    const observed = await post(`/api/intelligence/providers/${provider.id}/observations`, {
+      field: "website",
+      value: "https://vercel.com",
+      source: { kind: "feed", name: "Changelog", url: "https://vercel.com/changelog" },
+    });
+    expect(observed.status).toBe(201);
+    expect((await observed.json()).provider.website).toBe("https://vercel.com");
+
+    const observedAgain = await post(`/api/intelligence/providers/${provider.id}/observations`, {
+      field: "website",
+      value: "https://vercel.com/platform",
+      source: { kind: "manual", name: "Sales call", url: null },
+    });
+    expect(observedAgain.status).toBe(201);
+    const afterObservation = (await observedAgain.json()).provider;
+    expect(afterObservation.website).toBe("https://vercel.com/platform");
+    const history = afterObservation.observations.filter((entry: { field: string }) => entry.field === "website");
+    expect(history.map((entry: { value: string }) => entry.value)).toEqual([
+      "https://vercel.com/platform",
+      "https://vercel.com",
+    ]);
+    expect(history[0].source.name).toBe("Sales call");
+    expect(history[1].source.name).toBe("Changelog");
+
+    const serviced = await post(`/api/intelligence/providers/${provider.id}/services`, {
+      name: "Deployments",
+      pricingModel: "freemium",
+      source,
+    });
+    expect(serviced.status).toBe(201);
+    expect((await serviced.json()).service.providerId).toBe(provider.id);
+
+    const detail = await (await fetch(`${base}/api/intelligence/providers/${provider.id}`)).json();
+    expect(detail.provider.serviceCount).toBe(1);
+    expect(detail.provider.services[0].name).toBe("Deployments");
+
+    const sources = await (await fetch(`${base}/api/intelligence/sources`)).json();
+    expect(sources.sources.map((entry: { name: string }) => entry.name)).toContain("Changelog");
+  });
+
+  it("answers 409 for a duplicate capture and 400 for an unknown category", async () => {
+    const first = await post("/api/intelligence/providers", {
+      name: "Duplicate Probe",
+      category: "analytics",
+      source,
+    });
+    expect(first.status).toBe(201);
+
+    const second = await post("/api/intelligence/providers", {
+      name: "duplicate probe",
+      category: "analytics",
+      source,
+    });
+    expect(second.status).toBe(409);
+    expect((await second.json()).error).toContain("already captured");
+
+    expect((await fetch(`${base}/api/intelligence/providers?category=nonsense`)).status).toBe(400);
+  });
+
+  it("validates ids, URLs, and methods at the boundary", async () => {
+    expect((await fetch(`${base}/api/intelligence/providers/not%20an%20id`)).status).toBe(400);
+
+    const unsafeUrl = await post("/api/intelligence/providers", {
+      name: "Unsafe URL",
+      category: "ai-models",
+      website: "javascript:alert(1)",
+      source,
+    });
+    expect(unsafeUrl.status).toBe(400);
+
+    expect((await post("/api/intelligence/categories", {})).status).toBe(405);
+    expect((await fetch(`${base}/api/intelligence/nope`)).status).toBe(404);
+    expect((await fetch(`${base}/api/intelligence`)).status).toBe(404);
+  });
+
+  it("keeps cross-origin mutations out of the store", async () => {
+    const res = await post(
+      "/api/intelligence/providers",
+      { name: "Attacker", category: "payments", source },
+      "http://attacker.example",
+    );
+    expect(res.status).toBe(403);
+    const list = await (await fetch(`${base}/api/intelligence/providers?category=payments`)).json();
+    expect(list.providers.map((entry: { name: string }) => entry.name)).not.toContain("Attacker");
+  });
+
+  it("keeps the database inside the sandbox .authenik8 directory", async () => {
+    await post("/api/intelligence/providers", {
+      name: "Locality Probe",
+      category: "commerce",
+      source,
+    });
+    const file = await stat(path.join(sandbox, ".authenik8", "market-intelligence.db"));
+    expect(file.isFile()).toBe(true);
+  });
+
+  it("answers 503 with guidance when the SQLite driver is unavailable", async () => {
+    setSqliteImporterForTests(async () => {
+      throw new Error("simulated missing builtin");
+    });
+    try {
+      const res = await post("/api/intelligence/providers", {
+        name: "Unavailable Probe",
+        category: "payments",
+        source,
+      });
+      expect(res.status).toBe(503);
+      expect((await res.json()).error).toContain("--experimental-sqlite");
+      // Reads degrade the same way instead of hanging or 500ing.
+      expect((await fetch(`${base}/api/intelligence/providers`)).status).toBe(503);
+    } finally {
+      setSqliteImporterForTests(null);
+    }
+  });
+});

@@ -1,0 +1,288 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { SCHEMA_VERSION } from "../src/intelligence/schema.js";
+import {
+  DuplicateRecordError,
+  IntelligenceUnavailableError,
+  openIntelligenceStore,
+  setSqliteImporterForTests,
+} from "../src/intelligence/store.js";
+import { MARKET_CATEGORIES, PRICING_MODELS, SOURCE_KINDS } from "../src/intelligence/types.js";
+
+// The driver is a builtin that Node 22.5-22.12 gates behind a flag; the suite
+// that needs it skips there instead of failing, while the unavailable-path
+// test below runs everywhere.
+const canUseSqlite = await (async (): Promise<boolean> => {
+  try {
+    await import("node:sqlite");
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+const source = { kind: "manual" as const, name: "Vendor site", url: "https://example.com/pricing" };
+
+describe.skipIf(!canUseSqlite)("intelligence store", () => {
+  let root = "";
+
+  beforeEach(async () => {
+    root = await mkdtemp(path.join(tmpdir(), "a8-intelligence-"));
+  });
+
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true }).catch(() => {
+      // Best effort: a failed temp cleanup must not fail the suite.
+    });
+  });
+
+  it("captures a provider with its source and one observation per field", async () => {
+    const store = await openIntelligenceStore(root);
+    try {
+      const provider = await store.createProvider({
+        name: "Stripe",
+        category: "payments",
+        website: "https://stripe.com",
+        description: "Card payments API",
+        source,
+      });
+
+      expect(provider.id).toMatch(/^[0-9a-f-]{36}$/);
+      expect(provider.category).toBe("payments");
+      expect(provider.serviceCount).toBe(0);
+      expect(provider.source).toEqual({
+        id: expect.any(String),
+        kind: "manual",
+        name: "Vendor site",
+        url: "https://example.com/pricing",
+        retrievedAt: expect.any(String),
+      });
+      expect(provider.observations.map((entry) => entry.field).sort()).toEqual(["category", "description", "website"]);
+      for (const entry of provider.observations) {
+        expect(entry.source.id).toBe(provider.source.id);
+      }
+    } finally {
+      store.close();
+    }
+  });
+
+  it("lists providers and filters by category", async () => {
+    const store = await openIntelligenceStore(root);
+    try {
+      await store.createProvider({
+        name: "Stripe",
+        category: "payments",
+        website: null,
+        description: null,
+        source,
+      });
+      await store.createProvider({
+        name: "Vercel",
+        category: "infrastructure",
+        website: null,
+        description: null,
+        source,
+      });
+
+      const all = await store.listProviders();
+      expect(all.map((provider) => provider.name)).toEqual(["Stripe", "Vercel"]);
+      expect((await store.listProviders("payments")).map((provider) => provider.name)).toEqual(["Stripe"]);
+      expect((await store.listProviders("infrastructure")).map((provider) => provider.name)).toEqual(["Vercel"]);
+      expect(await store.listProviders("commerce")).toEqual([]);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("records an observation as history and updates the current value", async () => {
+    const store = await openIntelligenceStore(root);
+    try {
+      const created = await store.createProvider({
+        name: "Acme",
+        category: "analytics",
+        website: "https://a.example",
+        description: null,
+        source,
+      });
+
+      const updated = await store.recordProviderObservation(created.id, {
+        field: "website",
+        value: "https://b.example",
+        source: { kind: "manual", name: "Press release", url: null },
+      });
+
+      expect(updated.website).toBe("https://b.example");
+      expect(updated.lastObservedAt >= created.lastObservedAt).toBe(true);
+
+      const history = updated.observations.filter((entry) => entry.field === "website");
+      expect(history.map((entry) => entry.value)).toEqual(["https://b.example", "https://a.example"]);
+      expect(history[0]?.source.name).toBe("Press release");
+      expect(history[1]?.source.name).toBe("Vendor site");
+    } finally {
+      store.close();
+    }
+  });
+
+  it("refuses a second provider with the same name, ignoring case", async () => {
+    const store = await openIntelligenceStore(root);
+    try {
+      await store.createProvider({ name: "Acme", category: "commerce", website: null, description: null, source });
+      await expect(
+        store.createProvider({ name: "ACME", category: "commerce", website: null, description: null, source }),
+      ).rejects.toBeInstanceOf(DuplicateRecordError);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("attaches services to a provider and refuses duplicates", async () => {
+    const store = await openIntelligenceStore(root);
+    try {
+      const provider = await store.createProvider({
+        name: "Stripe",
+        category: "payments",
+        website: null,
+        description: null,
+        source,
+      });
+      const service = await store.createService(provider.id, {
+        name: "Payments API",
+        description: "Charge and refund cards",
+        pricingModel: "usage-based",
+        priceNote: "2.9% + 30¢",
+        url: "https://stripe.com/payments",
+        source,
+      });
+
+      expect(service.providerId).toBe(provider.id);
+      expect(service.pricingModel).toBe("usage-based");
+      expect(service.source.name).toBe("Vendor site");
+
+      const detail = await store.getProvider(provider.id);
+      expect(detail?.serviceCount).toBe(1);
+      expect(detail?.services.map((entry) => entry.name)).toEqual(["Payments API"]);
+
+      await expect(
+        store.createService(provider.id, {
+          name: "payments api",
+          description: null,
+          pricingModel: "usage-based",
+          priceNote: null,
+          url: null,
+          source,
+        }),
+      ).rejects.toBeInstanceOf(DuplicateRecordError);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("reports a missing provider instead of writing an orphan", async () => {
+    const store = await openIntelligenceStore(root);
+    try {
+      await expect(
+        store.recordProviderObservation("00000000-0000-4000-8000-000000000000", {
+          field: "description",
+          value: "anything",
+          source,
+        }),
+      ).rejects.toThrow("Provider not found");
+      await expect(
+        store.createService("00000000-0000-4000-8000-000000000000", {
+          name: "Service",
+          description: null,
+          pricingModel: "free",
+          priceNote: null,
+          url: null,
+          source,
+        }),
+      ).rejects.toThrow("Provider not found");
+      expect(await store.getProvider("00000000-0000-4000-8000-000000000000")).toBeNull();
+    } finally {
+      store.close();
+    }
+  });
+
+  it("reopens the same file with data and schema version intact", async () => {
+    const first = await openIntelligenceStore(root);
+    await first.createProvider({ name: "Stripe", category: "payments", website: null, description: null, source });
+    first.close();
+
+    const second = await openIntelligenceStore(root);
+    try {
+      expect((await second.listProviders()).map((provider) => provider.name)).toEqual(["Stripe"]);
+      expect((await second.listSources()).map((entry) => entry.name)).toEqual(["Vendor site"]);
+    } finally {
+      second.close();
+    }
+
+    const sqlite = await import("node:sqlite");
+    const db = new sqlite.DatabaseSync(path.join(root, ".authenik8", "market-intelligence.db"));
+    try {
+      const row = db.prepare("SELECT version FROM schema_meta WHERE id = 1").get();
+      expect(row?.version).toBe(SCHEMA_VERSION);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("keeps the schema CHECK lists in step with the const arrays", async () => {
+    const store = await openIntelligenceStore(root);
+    store.close();
+
+    const sqlite = await import("node:sqlite");
+    const db = new sqlite.DatabaseSync(path.join(root, ".authenik8", "market-intelligence.db"));
+    try {
+      const definition = (table: string): string => {
+        const row = db.prepare("SELECT sql FROM sqlite_master WHERE name = ?").get(table);
+        return typeof row?.sql === "string" ? row.sql : "";
+      };
+      for (const value of MARKET_CATEGORIES) expect(definition("provider")).toContain(`'${value}'`);
+      for (const value of PRICING_MODELS) expect(definition("service")).toContain(`'${value}'`);
+      for (const value of SOURCE_KINDS) expect(definition("market_source")).toContain(`'${value}'`);
+
+      // The constraint itself, not just the text: an unknown kind must fail.
+      expect(() => db.prepare("INSERT INTO market_source (id, kind, name, url, retrieved_at) VALUES (?, ?, ?, ?, ?)")
+        .run("probe", "scraped", "Probe", null, new Date().toISOString())).toThrow(/CHECK constraint/);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("lists every source captured so far", async () => {
+    const store = await openIntelligenceStore(root);
+    try {
+      await store.createProvider({ name: "A", category: "ai-models", website: null, description: null, source });
+      await store.createProvider({
+        name: "B",
+        category: "ai-models",
+        website: null,
+        description: null,
+        source: { kind: "feed", name: "Partner feed", url: null },
+      });
+      const sources = await store.listSources();
+      expect(sources.map((entry) => entry.name).sort()).toEqual(["Partner feed", "Vendor site"]);
+      expect(sources.every((entry) => entry.retrievedAt.length > 0)).toBe(true);
+    } finally {
+      store.close();
+    }
+  });
+});
+
+describe("intelligence store driver", () => {
+  it("reports an actionable error when node:sqlite cannot be loaded", async () => {
+    setSqliteImporterForTests(async () => {
+      throw new Error("simulated missing builtin");
+    });
+    try {
+      await expect(openIntelligenceStore(path.join(tmpdir(), "unused"))).rejects.toBeInstanceOf(IntelligenceUnavailableError);
+      await expect(openIntelligenceStore(path.join(tmpdir(), "unused"))).rejects.toThrow(/--experimental-sqlite/);
+    } finally {
+      setSqliteImporterForTests(null);
+    }
+  });
+});

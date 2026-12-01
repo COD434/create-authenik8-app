@@ -86,6 +86,10 @@ document.addEventListener("keydown", (event) => {
     closeCodeRabbit();
     return;
   }
+  if (!intelligenceOverlay.hidden) {
+    closeIntelligence();
+    return;
+  }
   if (!shipOverlay.hidden) {
     closeShip();
     return;

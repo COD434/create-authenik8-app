@@ -62,6 +62,13 @@ describe("static UI and auth boundary", () => {
     expect(html).toContain('id="subagents-btn"');
     expect(html).toContain('id="subagents-overlay"');
     expect(html).toContain("Newest 50 runs max.");
+    // Market intelligence is a sidebar action with its own dialog, and the
+    // copy must keep the "no scraping, source required" contract visible.
+    expect(html).toContain('id="intelligence-btn"');
+    expect(html).toContain('id="intelligence-overlay"');
+    expect(html).toContain("Studio does not scrape");
+    expect(html).toContain("a record without a source is not saved");
+    expect(html).toContain("Record an observation");
     expect(html).not.toContain('id="pricing-btn"');
     expect(html).not.toContain('id="pricing-overlay"');
     expect(html).toContain('id="template-pro-saas"');
@@ -132,6 +139,12 @@ describe("static UI and auth boundary", () => {
     expect(appSource).toContain("openShip");
     expect(appSource).toContain("closeShip");
     expect(appSource).toContain("clearShipSecrets");
+    // Market intelligence: discover, inspect, and see the source of a record.
+    expect(appSource).toContain("/api/intelligence/providers");
+    expect(appSource).toContain("/api/intelligence/categories");
+    expect(appSource).toContain("openIntelligence");
+    expect(appSource).toContain("closeIntelligence");
+    expect(appSource).toContain("Captured by hand");
     expect(appSource).toContain("/api/integrations");
     expect(appSource).toContain("/api/deploy/");
     expect(appSource).toContain('deployToProvider("vercel")');

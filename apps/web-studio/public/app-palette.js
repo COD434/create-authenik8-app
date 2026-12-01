@@ -57,6 +57,17 @@ function paletteSubagentsEntry() {
   };
 }
 
+function paletteIntelligenceEntry() {
+  return {
+    id: "intelligence",
+    title: "Market intelligence",
+    detail: "Browse captured providers, services, and the source behind each fact",
+    icon: '<svg viewBox="0 0 16 16"><path d="M2.4 13.4V9.2M6.1 13.4V5.6M9.8 13.4V7.8M13.5 13.4V3.2"/></svg>',
+    keywords: "market research providers services competitors pricing sources",
+    run: () => openIntelligence(document.getElementById("intelligence-btn")),
+  };
+}
+
 function palettePreviewEntry(previewOpen) {
   return {
     id: "preview",
@@ -111,6 +122,7 @@ function paletteBuildEntries(previewOpen) {
     paletteAiIntegrationEntry(),
     paletteAgentEntry(),
     paletteSubagentsEntry(),
+    paletteIntelligenceEntry(),
     palettePreviewEntry(previewOpen),
     paletteRunEntry(),
     paletteExportEntry(),

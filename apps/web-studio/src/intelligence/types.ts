@@ -1,0 +1,142 @@
+/**
+ * Market Intelligence domain types (Phase 1, ADR-0002).
+ *
+ * Provenance is part of the model, not an afterthought: a provider or service
+ * that cannot say where it came from is not representable here. Studio never
+ * scrapes — sources are captured by hand (or, later, by permitted feeds).
+ */
+
+/**
+ * The six research categories. Extending the list is a schema change too:
+ * `provider.category` carries a CHECK constraint that mirrors this array
+ * (schema migration 1), so add the value here and in a new forward-only
+ * migration together.
+ */
+export const MARKET_CATEGORIES = [
+  "ai-models",
+  "infrastructure",
+  "payments",
+  "analytics",
+  "developer-tools",
+  "commerce",
+] as const;
+
+export type MarketCategory = (typeof MARKET_CATEGORIES)[number];
+
+/** How a service is priced, as a constrained string (A8-DATA-10). */
+export const PRICING_MODELS = [
+  "free",
+  "freemium",
+  "usage-based",
+  "subscription",
+  "contact-sales",
+  "unknown",
+] as const;
+
+export type PricingModel = (typeof PRICING_MODELS)[number];
+
+/** `manual` = typed in by the user; `feed` = a permitted integration. */
+export const SOURCE_KINDS = ["manual", "feed"] as const;
+
+export type SourceKind = (typeof SOURCE_KINDS)[number];
+
+/**
+ * Provider fields an observation may update. Each entry has a fixed prepared
+ * statement in the store, so no identifier is ever built from input.
+ */
+export const PROVIDER_OBSERVABLE_FIELDS = ["category", "website", "description"] as const;
+
+export type ProviderObservableField = (typeof PROVIDER_OBSERVABLE_FIELDS)[number];
+
+export function isMarketCategory(value: string): value is MarketCategory {
+  return (MARKET_CATEGORIES as readonly string[]).includes(value);
+}
+
+export function isPricingModel(value: string): value is PricingModel {
+  return (PRICING_MODELS as readonly string[]).includes(value);
+}
+
+/** Where a record came from. Every stored record references one of these. */
+export type MarketSource = {
+  id: string;
+  kind: SourceKind;
+  name: string;
+  url: string | null;
+  /** UTC ISO-8601 instant this source was last captured from. */
+  retrievedAt: string;
+};
+
+export type ProviderSummary = {
+  id: string;
+  name: string;
+  category: MarketCategory;
+  website: string | null;
+  description: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** UTC ISO-8601 instant of the newest observation on this provider. */
+  lastObservedAt: string;
+  serviceCount: number;
+  /** The record's own source: what was consulted when it was captured. */
+  source: MarketSource;
+};
+
+export type Service = {
+  id: string;
+  providerId: string;
+  name: string;
+  description: string | null;
+  pricingModel: PricingModel;
+  priceNote: string | null;
+  url: string | null;
+  createdAt: string;
+  updatedAt: string;
+  source: MarketSource;
+};
+
+/** One recorded field value, with the source that reported it. */
+export type Observation = {
+  id: string;
+  subjectType: "provider" | "service";
+  subjectId: string;
+  field: string;
+  value: string;
+  /** UTC ISO-8601 instant the value was observed. */
+  observedAt: string;
+  source: MarketSource;
+};
+
+export type ProviderDetail = ProviderSummary & {
+  services: Service[];
+  observations: Observation[];
+};
+
+/** Caller-supplied capture data. The store attaches ids and timestamps. */
+export type SourceInput = {
+  kind: SourceKind;
+  name: string;
+  url: string | null;
+};
+
+export type ProviderInput = {
+  name: string;
+  category: MarketCategory;
+  website: string | null;
+  description: string | null;
+  source: SourceInput;
+};
+
+export type ServiceInput = {
+  name: string;
+  description: string | null;
+  pricingModel: PricingModel;
+  priceNote: string | null;
+  url: string | null;
+  source: SourceInput;
+};
+
+export type ObservationInput = {
+  field: ProviderObservableField;
+  value: string;
+  source: SourceInput;
+};

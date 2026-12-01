@@ -29,6 +29,7 @@ import { handleRunRoutes } from "./routes/run.js";
 import { handleTemplateRoute } from "./routes/template.js";
 import { handleAgentRoute } from "./routes/agent.js";
 import { handleChatRoute } from "./routes/chat.js";
+import { handleIntelligenceRoutes } from "./routes/intelligence.js";
 
 export type { WebStudioDeps } from "./studio-types.js";
 /**
@@ -108,7 +109,7 @@ async function dispatchRoute(ctx: RouteContext): Promise<boolean> {
   const handlers = [
     serveStaticFile, handleCodeRabbitRoutes, handleModelRoutes, handleHistoryRoutes, handleGithubRoutes,
     handleDeployRoutes, handleSubagentRoutes, handleProjectRoutes, handleRunRoutes, handleTemplateRoute,
-    handleAgentRoute, handleChatRoute,
+    handleAgentRoute, handleChatRoute, handleIntelligenceRoutes,
   ];
   for (const handler of handlers) {
     if (await handler(ctx)) return true;
