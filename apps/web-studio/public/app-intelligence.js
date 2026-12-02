@@ -987,8 +987,8 @@ function recipeReadinessCues(recipe) {
 }
 async function exportRecipeAuditLog(recipe) {
   try {
-    const body = await intelligenceRequest(`/api/intelligence/automations/${encodeURIComponent(recipe.id)}/lifecycle`);
-    const report = { exportedAt: new Date().toISOString(), recipe: { id: recipe.id, name: recipe.name, version: recipe.version, lifecycleState: recipe.lifecycleState, verificationStatus: recipe.verificationStatus }, readiness: recipeReadinessCues(recipe), credentialRefs: recipe.credentialRefs ?? [], permissionManifest: recipe.permissionManifest ?? [], events: Array.isArray(body.events) ? body.events : [], note: "Design-time audit export. No secret values. No runtime execution enabled." };
+    const body = await intelligenceRequest(`/api/intelligence/automations/${encodeURIComponent(recipe.id)}/lifecycle`); const events = Array.isArray(body.events) ? body.events : []; const la = events.find((e) => e.toState === "APPROVED" && e.evidence);
+    const report = { exportedAt: new Date().toISOString(), recipe: { id: recipe.id, name: recipe.name, version: recipe.version, lifecycleState: recipe.lifecycleState, verificationStatus: recipe.verificationStatus }, readiness: recipeReadinessCues(recipe), latestApproval: la ? { at: la.createdAt, evidence: la.evidence, source: la.source?.name ?? null, note: la.note ?? null } : null, credentialRefs: recipe.credentialRefs ?? [], permissionManifest: recipe.permissionManifest ?? [], events, note: "Design-time audit export. No secret values. No runtime execution enabled." };
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: "application/json" })); a.download = `automation-audit-${recipe.id}.json`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href); setIntelligenceStatus("Automation audit exported.", "ok");
   } catch (error) { setIntelligenceStatus(error.message, "error"); }
 }
