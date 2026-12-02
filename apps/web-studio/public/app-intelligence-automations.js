@@ -85,6 +85,27 @@ async function exportRecipeAuditLog(recipe) {
   } catch (error) { setIntelligenceStatus(error.message, "error"); }
 }
 
+function buildRecipeReadinessChecklist(recipe) {
+  const refs = Array.isArray(recipe.credentialRefs) ? recipe.credentialRefs : [];
+  const perms = Array.isArray(recipe.permissionManifest) ? recipe.permissionManifest : [];
+  const details = document.createElement("details");
+  details.className = "intelligence-audit-log";
+  const summary = document.createElement("summary");
+  summary.className = "intelligence-source-line";
+  summary.textContent = "Readiness checklist (design-time)";
+  details.appendChild(summary);
+  const items = [
+    `Lifecycle: ${recipe.lifecycleState || "DRAFT"} (ACTIVE/MONITORING gated)`,
+    `Required env refs: ${refs.filter((r) => r.required && r.envVar).map((r) => r.envVar).join(", ") || "none"}`,
+    `Unbound required refs: ${refs.filter((r) => r.required && r.bindingStatus === "unbound").map((r) => r.name).join(", ") || "none"}`,
+    `Explicit-auth permissions: ${perms.filter((p) => p.requiresExplicitAuthorization).map((p) => `${p.system}:${p.action}`).join(", ") || "none"}`,
+    "Secrets included: no (refs/names only)",
+    "Remote execution enabled: no",
+  ];
+  for (const item of items) details.appendChild(intelligenceElement("p", "intelligence-source-line", item));
+  return details;
+}
+
 function renderIntelligenceRecipes(recipes) {
   intelligenceRecipes.textContent = "";
   if (!Array.isArray(recipes) || recipes.length === 0) {
@@ -132,6 +153,7 @@ function renderIntelligenceRecipes(recipes) {
     }
     const readinessCues = recipeReadinessCues(recipe);
     if (readinessCues.length > 0) card.appendChild(intelligenceElement("p", "intelligence-source-line", `Readiness: ${readinessCues.join("; ")}. No runtime execution enabled.`));
+    card.appendChild(buildRecipeReadinessChecklist(recipe));
     card.appendChild(intelligenceElement("p", "intelligence-source-line", `Source: ${recipe.source.name}`));
 
     card.appendChild(buildRecipeLifecycleRow(recipe));
