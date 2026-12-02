@@ -997,10 +997,13 @@ function buildReportSections(detail: ProviderDetail, snapshots: OpportunitySnaps
   });
   const snapshotLines = snapshots.slice(0, 5).map((snap) =>
     `- ${snap.createdAt}: ${snap.classification ?? "UNCLASSIFIED"} score=${snap.score ?? "n/a"} confidence=${snap.confidence ?? "n/a"} status=${snap.status ?? "n/a"} kind=${snap.kind} source=${snap.source.name}`);
+  const aiLines = snapshots.filter((snap) => snap.kind === "ai").slice(0, 5).map((snap) =>
+    `- [AI interpretation, not confirmed fact] ${snap.summary ?? "No summary"} (source: ${snap.source.name}, ${snap.createdAt})`);
 
   const sections: IntelligenceReportSection[] = [{ title: "Observed facts", kind: "observed", lines: observedLines }];
   if (serviceLines.length > 0) sections.push({ title: "Observed services", kind: "observed", lines: serviceLines });
   if (factorLines.length > 0) sections.push({ title: "Opportunity factors", kind: "calculated", lines: factorLines });
+  if (aiLines.length > 0) sections.push({ title: "AI interpretations (not confirmed fact)", kind: "ai", lines: aiLines });
   if (snapshotLines.length > 0) sections.push({ title: "Assessment history", kind: "calculated", lines: snapshotLines });
   sections.push({ title: "Recommended next actions", kind: "calculated", lines: buildReportNextActions(detail) });
   return sections;

@@ -375,12 +375,15 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
       const provider = await store.createProvider({ name: "Report Co", category: "data-and-research-automation", website: "https://report.co", description: "Research tool", source });
       await store.createService(provider.id, { name: "Insight API", description: "API", pricingModel: "subscription", priceNote: "$99/mo", url: "https://report.co/api", source });
       await store.assessProviderOpportunity(provider.id, { classification: "EMERGING", summary: "Early signal", kind: "calculated", source });
+      await store.assessProviderOpportunity(provider.id, { classification: "EMERGING", summary: "AI hypothesis: may be underserved", kind: "ai", source: { kind: "manual", name: "GPT analysis", url: null } });
       const report = await store.getProviderReport(provider.id);
       expect(report).not.toBeNull();
       expect(report?.providerId).toBe(provider.id);
       expect(report?.classification).toBe("EMERGING");
       expect(report?.sections.some((s) => s.title === "Observed facts" && s.kind === "observed")).toBe(true);
       expect(report?.sections.some((s) => s.title === "Opportunity factors")).toBe(true);
+      expect(report?.sections.some((s) => s.title === "AI interpretations (not confirmed fact)" && s.kind === "ai")).toBe(true);
+      expect(report?.sections.find((s) => s.kind === "ai")?.lines.some((l) => l.includes("AI interpretation, not confirmed fact") && l.includes("GPT analysis"))).toBe(true);
       expect(report?.sections.some((s) => s.title === "Recommended next actions" && s.kind === "calculated")).toBe(true);
       expect(report?.caveats.some((c) => c.includes("not confirmed demand"))).toBe(true);
       expect(report?.sources.some((s) => s.name === "Vendor site")).toBe(true);
