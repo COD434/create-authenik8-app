@@ -4445,4 +4445,6 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .intelligence-recipe { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); }
 .intelligence-recipe-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .intelligence-mini-btn { height: 26px; padding: 0 9px; font-size: 10.5px; }
+.intelligence-audit-log { display: flex; flex-direction: column; gap: 2px; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--elevated); font-size: 11px; }
+.intelligence-audit-log[hidden] { display: none; }
 #intelligence-recipe-prompt { min-height: 72px; resize: vertical; }

@@ -933,6 +933,40 @@ async function deleteAutomationRecipe(id) {
   }
 }
 
+async function toggleRecipeAuditLog(recipeId, container, button) {
+  if (!container.hidden) {
+    container.hidden = true;
+    button.textContent = "Audit log";
+    return;
+  }
+  button.textContent = "Loading...";
+  try {
+    const body = await intelligenceRequest(`/api/intelligence/automations/${encodeURIComponent(recipeId)}/lifecycle`);
+    container.textContent = "";
+    const events = Array.isArray(body.events) ? body.events : [];
+    if (events.length === 0) {
+      container.appendChild(intelligenceElement("p", "intelligence-source-line", "No lifecycle events."));
+    } else {
+      for (const event of events) {
+        const line = document.createElement("p");
+        line.className = "intelligence-source-line";
+        const from = event.fromState ? String(event.fromState) : "created";
+        const to = String(event.toState || "unknown");
+        const when = event.createdAt ? intelligenceDate(event.createdAt) : "";
+        const src = event.source?.name ? ` - source: ${event.source.name}` : "";
+        const note = event.note ? ` (${event.note})` : "";
+        line.textContent = `${when}: ${from} -> ${to}${note}${src}`;
+        container.appendChild(line);
+      }
+    }
+    container.hidden = false;
+    button.textContent = "Hide audit";
+  } catch (error) {
+    button.textContent = "Audit log";
+    setIntelligenceStatus(error.message, "error");
+  }
+}
+
 function buildRecipeLifecycleRow(recipe) {
   const lifecycleRow = document.createElement("div");
   lifecycleRow.className = "intelligence-recipe-actions";
@@ -1013,6 +1047,10 @@ function renderIntelligenceRecipes(recipes) {
 
     card.appendChild(buildRecipeLifecycleRow(recipe));
 
+    const auditLog = document.createElement("div");
+    auditLog.className = "intelligence-audit-log";
+    auditLog.hidden = true;
+
     const actions = document.createElement("div");
     actions.className = "intelligence-recipe-actions";
     const useBtn = document.createElement("button");
@@ -1025,13 +1063,19 @@ function renderIntelligenceRecipes(recipes) {
     customBtn.className = "btn-secondary intelligence-mini-btn";
     customBtn.textContent = "Customise";
     customBtn.addEventListener("click", () => runAutomationRecipe(recipe, "customise"));
+    const auditBtn = document.createElement("button");
+    auditBtn.type = "button";
+    auditBtn.className = "btn-secondary intelligence-mini-btn";
+    auditBtn.textContent = "Audit log";
+    auditBtn.addEventListener("click", () => { void toggleRecipeAuditLog(recipe.id, auditLog, auditBtn); });
     const delBtn = document.createElement("button");
     delBtn.type = "button";
     delBtn.className = "btn-secondary intelligence-mini-btn";
     delBtn.textContent = "Delete";
     delBtn.addEventListener("click", () => { void deleteAutomationRecipe(recipe.id); });
-    actions.append(useBtn, customBtn, delBtn);
+    actions.append(useBtn, customBtn, auditBtn, delBtn);
     card.appendChild(actions);
+    card.appendChild(auditLog);
     intelligenceRecipes.appendChild(card);
   }
 }
