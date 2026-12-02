@@ -384,7 +384,9 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
       expect(report?.sections.some((s) => s.title === "Opportunity factors")).toBe(true);
       expect(report?.sections.some((s) => s.title === "AI interpretations (not confirmed fact)" && s.kind === "ai")).toBe(true);
       expect(report?.sections.find((s) => s.kind === "ai")?.lines.some((l) => l.includes("AI interpretation, not confirmed fact") && l.includes("GPT analysis"))).toBe(true);
-      expect(report?.sections.some((s) => s.title === "Recommended next actions" && s.kind === "calculated")).toBe(true);
+      const nextActions = report?.sections.find((s) => s.title === "Recommended next actions");
+      expect(nextActions?.kind).toBe("calculated");
+      expect(nextActions?.lines.some((l) => l.includes("AI interpretations as hypotheses only"))).toBe(true);
       expect(report?.caveats.some((c) => c.includes("not confirmed demand"))).toBe(true);
       expect(report?.sources.some((s) => s.name === "Vendor site")).toBe(true);
     } finally {

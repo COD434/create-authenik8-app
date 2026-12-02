@@ -955,7 +955,7 @@ function collectReportSources(detail: ProviderDetail, snapshots: OpportunitySnap
   return [...sources.values()];
 }
 
-function buildReportNextActions(detail: ProviderDetail): string[] {
+function buildReportNextActions(detail: ProviderDetail, snapshots: OpportunitySnapshot[]): string[] {
   const actions: string[] = [];
   if (!detail.opportunityClassification) {
     actions.push("Classify the opportunity (ESTABLISHED/EMERGING/UNDERSERVED/COMMODITISED) using sourced evidence.");
@@ -965,6 +965,9 @@ function buildReportNextActions(detail: ProviderDetail): string[] {
   }
   if (detail.observations.length < 3) {
     actions.push("Add more sourced observations to improve evidence quality before making build decisions.");
+  }
+  if (snapshots.some((s) => s.kind === "ai") || detail.opportunityFactors.some((f) => f.kind === "ai")) {
+    actions.push("Review captured AI interpretations as hypotheses only; validate with observed evidence before acting. Do not treat AI output as confirmed fact.");
   }
   if (detail.opportunityClassification === "UNDERSERVED" || detail.opportunityClassification === "EMERGING") {
     actions.push("Draft a scoped MVP plan in Studio; identify integrations, credentials, and validation signals.");
@@ -1005,7 +1008,7 @@ function buildReportSections(detail: ProviderDetail, snapshots: OpportunitySnaps
   if (factorLines.length > 0) sections.push({ title: "Opportunity factors", kind: "calculated", lines: factorLines });
   if (aiLines.length > 0) sections.push({ title: "AI interpretations (not confirmed fact)", kind: "ai", lines: aiLines });
   if (snapshotLines.length > 0) sections.push({ title: "Assessment history", kind: "calculated", lines: snapshotLines });
-  sections.push({ title: "Recommended next actions", kind: "calculated", lines: buildReportNextActions(detail) });
+  sections.push({ title: "Recommended next actions", kind: "calculated", lines: buildReportNextActions(detail, snapshots) });
   return sections;
 }
 
