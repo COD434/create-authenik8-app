@@ -257,6 +257,10 @@ const MIGRATIONS: readonly MigrationStep[] = [
   ALTER TABLE automation_recipe ADD COLUMN credential_refs_json TEXT NOT NULL DEFAULT '[]';
   ALTER TABLE automation_recipe ADD COLUMN permission_manifest_json TEXT NOT NULL DEFAULT '[]';
   `,
+  `
+  -- Phase 11 / Step 6 (design-time): approval evidence for lifecycle audit.
+  ALTER TABLE automation_lifecycle_event ADD COLUMN evidence TEXT;
+  `,
 ];
 
 /** The schema version this build writes. Mirrors MIGRATIONS.length. */

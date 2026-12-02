@@ -464,12 +464,19 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
     try {
       const recipe = await store.createAutomationRecipe({ name: "Lifecycle", description: null, prompt: "p", tags: [], source });
       expect(recipe.lifecycleState).toBe("DRAFT");
-      const configured = await store.transitionAutomationRecipeLifecycle(recipe.id, "CONFIGURATION", "Configured", source);
+      const configured = await store.transitionAutomationRecipeLifecycle(recipe.id, "CONFIGURATION", "Configured", null, source);
       expect(configured.lifecycleState).toBe("CONFIGURATION");
       const events = await store.listAutomationLifecycleEvents(recipe.id);
       expect(events.length).toBeGreaterThanOrEqual(2);
       expect(events[0]?.toState).toBe("CONFIGURATION");
-      await expect(store.transitionAutomationRecipeLifecycle(recipe.id, "ACTIVE", "no", source)).rejects.toThrow(/trust-boundary/);
+      await expect(store.transitionAutomationRecipeLifecycle(recipe.id, "APPROVED", null, null, source)).rejects.toThrow(/Approval evidence is required/);
+      const approved = await store.transitionAutomationRecipeLifecycle(recipe.id, "TESTING", "Tested", null, source);
+      expect(approved.lifecycleState).toBe("TESTING");
+      const approved2 = await store.transitionAutomationRecipeLifecycle(recipe.id, "APPROVED", "Reviewed", "Signed off in meeting notes", source);
+      expect(approved2.lifecycleState).toBe("APPROVED");
+      const events2 = await store.listAutomationLifecycleEvents(recipe.id);
+      expect(events2.some((e) => e.evidence === "Signed off in meeting notes")).toBe(true);
+      await expect(store.transitionAutomationRecipeLifecycle(recipe.id, "ACTIVE", "no", null, source)).rejects.toThrow(/trust-boundary/);
     } finally {
       store.close();
     }

@@ -123,7 +123,7 @@ export type IntelligenceStore = {
   listAutomationRecipes(): Promise<AutomationRecipe[]>;
   getAutomationRecipe(id: string): Promise<AutomationRecipe | null>;
   createAutomationRecipe(input: AutomationRecipeInput): Promise<AutomationRecipe>;
-  transitionAutomationRecipeLifecycle(id: string, toState: AutomationLifecycleState, note: string | null, source: SourceInput): Promise<AutomationRecipe>;
+  transitionAutomationRecipeLifecycle(id: string, toState: AutomationLifecycleState, note: string | null, evidence: string | null, source: SourceInput): Promise<AutomationRecipe>;
   listAutomationLifecycleEvents(id: string): Promise<AutomationLifecycleEvent[]>;
   deleteAutomationRecipe(id: string): Promise<boolean>;
   close(): void;
@@ -788,8 +788,8 @@ function insertAutomationRecipe(db: DatabaseSync, input: AutomationRecipeInput):
         input.prompt, JSON.stringify(input.tags), sourceId, createdAt, createdAt,
       );
       db.prepare(
-        "INSERT INTO automation_lifecycle_event (id, recipe_id, from_state, to_state, note, source_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      ).run(randomUUID(), id, null, lifecycleState, "Recipe created", sourceId, createdAt);
+        "INSERT INTO automation_lifecycle_event (id, recipe_id, from_state, to_state, note, evidence, source_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      ).run(randomUUID(), id, null, lifecycleState, "Recipe created", null, sourceId, createdAt);
     } catch (error) {
       if (isUniqueViolation(error)) throw new DuplicateRecordError(`An automation recipe named "${input.name}" already exists.`);
       throw error;
@@ -810,14 +810,19 @@ function toLifecycleEvent(row: Row): AutomationLifecycleEvent {
     fromState: fromRaw ? toAutomationLifecycleState(fromRaw) : null,
     toState: toAutomationLifecycleState(text(row, "to_state")),
     note: nullableText(row, "note"),
+    evidence: nullableText(row, "evidence"),
     createdAt: text(row, "created_at"),
     source: toSource(row),
   };
 }
 
-function transitionAutomationRecipeLifecycle(db: DatabaseSync, id: string, toState: AutomationLifecycleState, note: string | null, source: SourceInput): AutomationRecipe {
+function transitionAutomationRecipeLifecycle(db: DatabaseSync, id: string, toState: AutomationLifecycleState, note: string | null, evidence: string | null, source: SourceInput): AutomationRecipe {
   if (!ALLOWED_DESIGN_LIFECYCLE_STATES.has(toState)) {
     throw new Error("ACTIVE/MONITORING transitions require separate trust-boundary approval and are not enabled.");
+  }
+  const normalizedEvidence = evidence?.trim() || null;
+  if (toState === "APPROVED" && !normalizedEvidence) {
+    throw new Error("Approval evidence is required for APPROVED transitions.");
   }
   const createdAt = nowIso();
   inTransaction(db, () => {
@@ -830,8 +835,8 @@ function transitionAutomationRecipeLifecycle(db: DatabaseSync, id: string, toSta
     const sourceId = resolveSource(db, source);
     db.prepare("UPDATE automation_recipe SET lifecycle_state = ?, updated_at = ? WHERE id = ?").run(toState, createdAt, id);
     db.prepare(
-      "INSERT INTO automation_lifecycle_event (id, recipe_id, from_state, to_state, note, source_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    ).run(randomUUID(), id, fromState, toState, note, sourceId, createdAt);
+      "INSERT INTO automation_lifecycle_event (id, recipe_id, from_state, to_state, note, evidence, source_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    ).run(randomUUID(), id, fromState, toState, note, normalizedEvidence, sourceId, createdAt);
   });
   const row = db.prepare(GET_RECIPE_SQL).get(id);
   if (row === undefined) throw new RecordNotFoundError("Automation recipe not found after transition");
@@ -842,7 +847,7 @@ function listAutomationLifecycleEvents(db: DatabaseSync, id: string): Automation
   const recipe = db.prepare("SELECT id FROM automation_recipe WHERE id = ?").get(id);
   if (recipe === undefined) throw new RecordNotFoundError("Automation recipe not found");
   return db.prepare(`
-    SELECT e.id, e.recipe_id, e.from_state, e.to_state, e.note, e.created_at,
+    SELECT e.id, e.recipe_id, e.from_state, e.to_state, e.note, e.evidence, e.created_at,
            ms.id AS source_id, ms.kind AS source_kind, ms.name AS source_name, ms.url AS source_url, ms.retrieved_at AS source_retrieved_at
     FROM automation_lifecycle_event e
     JOIN market_source ms ON ms.id = e.source_id
@@ -1046,7 +1051,7 @@ function buildStore(db: DatabaseSync): IntelligenceStore {
       return row === undefined ? null : toAutomationRecipe(row);
     },
     createAutomationRecipe: async (input) => insertAutomationRecipe(db, input),
-    transitionAutomationRecipeLifecycle: async (id, toState, note, source) => transitionAutomationRecipeLifecycle(db, id, toState, note, source),
+    transitionAutomationRecipeLifecycle: async (id, toState, note, evidence, source) => transitionAutomationRecipeLifecycle(db, id, toState, note, evidence, source),
     listAutomationLifecycleEvents: async (id) => listAutomationLifecycleEvents(db, id),
     deleteAutomationRecipe: async (id) => {
       const result = db.prepare("DELETE FROM automation_recipe WHERE id = ?").run(id);

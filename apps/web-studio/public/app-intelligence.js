@@ -934,71 +934,46 @@ async function deleteAutomationRecipe(id) {
 }
 
 async function toggleRecipeAuditLog(recipeId, container, button) {
-  if (!container.hidden) {
-    container.hidden = true;
-    button.textContent = "Audit log";
-    return;
-  }
+  if (!container.hidden) { container.hidden = true; button.textContent = "Audit log"; return; }
   button.textContent = "Loading...";
   try {
     const body = await intelligenceRequest(`/api/intelligence/automations/${encodeURIComponent(recipeId)}/lifecycle`);
     container.textContent = "";
     const events = Array.isArray(body.events) ? body.events : [];
-    if (events.length === 0) {
-      container.appendChild(intelligenceElement("p", "intelligence-source-line", "No lifecycle events."));
-    } else {
-      for (const event of events) {
-        const line = document.createElement("p");
-        line.className = "intelligence-source-line";
-        const from = event.fromState ? String(event.fromState) : "created";
-        const to = String(event.toState || "unknown");
-        const when = event.createdAt ? intelligenceDate(event.createdAt) : "";
-        const src = event.source?.name ? ` - source: ${event.source.name}` : "";
-        const note = event.note ? ` (${event.note})` : "";
-        line.textContent = `${when}: ${from} -> ${to}${note}${src}`;
-        container.appendChild(line);
-      }
+    if (events.length === 0) container.appendChild(intelligenceElement("p", "intelligence-source-line", "No lifecycle events."));
+    for (const e of events) {
+      const from = e.fromState ? String(e.fromState) : "created";
+      const note = e.note ? ` (${e.note})` : "";
+      const evidence = e.evidence ? ` [evidence: ${e.evidence}]` : "";
+      const src = e.source?.name ? ` - source: ${e.source.name}` : "";
+      container.appendChild(intelligenceElement("p", "intelligence-source-line", `${e.createdAt ? intelligenceDate(e.createdAt) : ""}: ${from} -> ${String(e.toState || "unknown")}${note}${evidence}${src}`));
     }
-    container.hidden = false;
-    button.textContent = "Hide audit";
-  } catch (error) {
-    button.textContent = "Audit log";
-    setIntelligenceStatus(error.message, "error");
-  }
+    container.hidden = false; button.textContent = "Hide audit";
+  } catch (error) { button.textContent = "Audit log"; setIntelligenceStatus(error.message, "error"); }
 }
 
 function buildRecipeLifecycleRow(recipe) {
-  const lifecycleRow = document.createElement("div");
-  lifecycleRow.className = "intelligence-recipe-actions";
-  const lifecycleSelect = document.createElement("select");
-  lifecycleSelect.className = "intelligence-ai-input";
-  lifecycleSelect.style.width = "auto";
-  lifecycleSelect.style.flex = "1";
+  const row = document.createElement("div");
+  row.className = "intelligence-recipe-actions";
+  const select = document.createElement("select");
+  select.className = "intelligence-ai-input"; select.style.width = "auto"; select.style.flex = "1";
   for (const state of ["DRAFT", "CONFIGURATION", "TESTING", "APPROVED"]) {
-    const opt = document.createElement("option");
-    opt.value = state; opt.textContent = state;
-    if (state === recipe.lifecycleState) opt.selected = true;
-    lifecycleSelect.appendChild(opt);
+    const opt = document.createElement("option"); opt.value = state; opt.textContent = state; if (state === recipe.lifecycleState) opt.selected = true; select.appendChild(opt);
   }
-  const lifecycleBtn = document.createElement("button");
-  lifecycleBtn.type = "button";
-  lifecycleBtn.className = "btn-secondary intelligence-mini-btn";
-  lifecycleBtn.textContent = "Set state";
-  lifecycleBtn.title = "Design-time lifecycle transition (ACTIVE/MONITORING gated)";
-  lifecycleBtn.addEventListener("click", () => {
-    void (async () => {
-      try {
-        await intelligenceRequest(`/api/intelligence/automations/${encodeURIComponent(recipe.id)}/lifecycle`, {
-          method: "POST", headers: { "content-type": "application/json" },
-          body: JSON.stringify({ toState: lifecycleSelect.value, note: "Updated from Studio UI", source: { kind: "manual", name: "Studio UI", url: null } }),
-        });
-        setIntelligenceStatus(`Lifecycle set to ${lifecycleSelect.value}.`, "ok");
-        await refreshIntelligenceRecipes();
-      } catch (error) { setIntelligenceStatus(error.message, "error"); }
-    })();
-  });
-  lifecycleRow.append(lifecycleSelect, lifecycleBtn);
-  return lifecycleRow;
+  const evidence = document.createElement("input");
+  evidence.type = "text"; evidence.className = "intelligence-ai-input"; evidence.placeholder = "Approval evidence (required for APPROVED)"; evidence.maxLength = 2000; evidence.style.flex = "2";
+  const btn = document.createElement("button");
+  btn.type = "button"; btn.className = "btn-secondary intelligence-mini-btn"; btn.textContent = "Set state"; btn.title = "Design-time lifecycle transition (ACTIVE/MONITORING gated)";
+  btn.addEventListener("click", () => { void (async () => {
+    try {
+      await intelligenceRequest(`/api/intelligence/automations/${encodeURIComponent(recipe.id)}/lifecycle`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ toState: select.value, note: "Updated from Studio UI", evidence: evidence.value.trim() || null, source: { kind: "manual", name: "Studio UI", url: null } }),
+      });
+      setIntelligenceStatus(`Lifecycle set to ${select.value}.`, "ok"); await refreshIntelligenceRecipes();
+    } catch (error) { setIntelligenceStatus(error.message, "error"); }
+  })(); });
+  row.append(select, evidence, btn); return row;
 }
 
 function renderIntelligenceRecipes(recipes) {

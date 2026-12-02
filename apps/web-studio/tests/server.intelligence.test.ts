@@ -267,6 +267,12 @@ describe("market intelligence routes", () => {
     expect((await transitioned.json()).recipe.lifecycleState).toBe("CONFIGURATION");
     const events = await (await fetch(`${base}/api/intelligence/automations/${recipe.id}/lifecycle`)).json();
     expect(events.events.length).toBeGreaterThanOrEqual(2);
+    const missingEvidence = await post(`/api/intelligence/automations/${recipe.id}/lifecycle`, { toState: "APPROVED", note: "Approved", source });
+    expect(missingEvidence.status).toBe(400);
+    expect((await missingEvidence.json()).error).toMatch(/Approval evidence is required/);
+    const approved = await post(`/api/intelligence/automations/${recipe.id}/lifecycle`, { toState: "APPROVED", note: "Approved", evidence: "Reviewed by ops", source });
+    expect(approved.status).toBe(200);
+    expect((await approved.json()).recipe.lifecycleState).toBe("APPROVED");
     const gated = await post(`/api/intelligence/automations/${recipe.id}/lifecycle`, { toState: "ACTIVE", note: "no", source });
     expect(gated.status).toBe(400);
     expect((await gated.json()).error).toMatch(/trust-boundary/);

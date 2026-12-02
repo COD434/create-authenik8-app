@@ -127,6 +127,7 @@ const createAutomationRecipeSchema = z.object({
 const automationLifecycleSchema = z.object({
   toState: z.enum(AUTOMATION_LIFECYCLE_STATES),
   note: z.string().trim().max(1000).nullish(),
+  evidence: z.string().trim().max(2000).nullish(),
   source: sourceSchema,
 });
 
@@ -290,11 +291,11 @@ async function handleAutomationLifecycle(ctx: RouteContext, recipeId: string): P
     if (!parsed.success) { sendIssue(ctx, 400, parsed.error); return; }
     try {
       const recipe = await withIntelligenceStore(ctx.deps.sandboxRoot, (store) => store.transitionAutomationRecipeLifecycle(
-        recipeId, parsed.data.toState, parsed.data.note ?? null, toSourceInput(parsed.data.source),
+        recipeId, parsed.data.toState, parsed.data.note ?? null, parsed.data.evidence ?? null, toSourceInput(parsed.data.source),
       ));
       sendJson(ctx.res, 200, { recipe });
     } catch (error) {
-      if (error instanceof Error && error.message.includes("trust-boundary approval")) {
+      if (error instanceof Error && (error.message.includes("trust-boundary approval") || error.message.includes("Approval evidence is required"))) {
         sendJson(ctx.res, 400, { error: error.message });
         return;
       }

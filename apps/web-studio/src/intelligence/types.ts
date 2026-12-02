@@ -344,6 +344,7 @@ export type AutomationLifecycleEvent = {
   fromState: AutomationLifecycleState | null;
   toState: AutomationLifecycleState;
   note: string | null;
+  evidence: string | null;
   createdAt: string;
   source: MarketSource;
 };
