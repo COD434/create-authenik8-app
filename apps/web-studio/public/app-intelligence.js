@@ -1008,8 +1008,11 @@ function renderIntelligenceRecipes(recipes) {
       card.appendChild(intelligenceElement("p", "intelligence-source-line", `AI models: ${recipe.requiredAiModels.join(", ")}`));
     }
     if (Array.isArray(recipe.credentialRefs) && recipe.credentialRefs.length > 0) {
-      const refs = recipe.credentialRefs.map((r) => `${r.name}${r.envVar ? ` (${r.envVar})` : ""}${r.required ? " *" : ""}`).join(", ");
-      card.appendChild(intelligenceElement("p", "intelligence-source-line", `Credential refs: ${refs}`));
+      const refs = recipe.credentialRefs.map((r) => {
+        const status = r.bindingStatus && r.bindingStatus !== "unbound" ? ` [${r.bindingStatus}]` : " [unbound]";
+        return `${r.name}${r.envVar ? ` (${r.envVar})` : ""}${r.required ? " *" : ""}${status}`;
+      }).join(", ");
+      card.appendChild(intelligenceElement("p", "intelligence-source-line", `Credential refs (design-time, no secrets): ${refs}`));
     }
     if (Array.isArray(recipe.permissionManifest) && recipe.permissionManifest.length > 0) {
       const perms = recipe.permissionManifest.map((p) => `${p.system}:${p.action}${p.requiresExplicitAuthorization ? " [auth]" : ""}`).join(", ");

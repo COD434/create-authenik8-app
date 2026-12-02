@@ -239,6 +239,7 @@ describe("market intelligence routes", () => {
     expect(recipe.version).toBe("1.2.0");
     expect(recipe.technicalComplexity).toBe("medium");
     expect(recipe.credentialRefs[0]?.envVar).toBe("SLACK_TOKEN");
+    expect(recipe.credentialRefs[0]?.bindingStatus).toBe("unbound");
     expect(recipe.permissionManifest[0]?.requiresExplicitAuthorization).toBe(true);
 
     const bad = await post("/api/intelligence/automations", {

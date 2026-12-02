@@ -696,6 +696,11 @@ function toAutomationLifecycleState(value: string): AutomationLifecycleState {
   return "DRAFT";
 }
 
+function toCredentialBindingStatus(value: unknown): "unbound" | "bound" | "attested" {
+  if (value === "bound" || value === "attested") return value;
+  return "unbound";
+}
+
 function toCredentialRefs(value: string): AutomationCredentialRef[] {
   try {
     const parsed = JSON.parse(value);
@@ -707,7 +712,8 @@ function toCredentialRefs(value: string): AutomationCredentialRef[] {
       if (!name || !kind) return [];
       const envVar = typeof entry.envVar === "string" ? entry.envVar.trim() : null;
       const notes = typeof entry.notes === "string" ? entry.notes.trim() : null;
-      return [{ name, kind, envVar: envVar || null, required: entry.required === true, notes: notes || null }];
+      const bindingNote = typeof (entry as { bindingNote?: unknown }).bindingNote === "string" ? ((entry as { bindingNote?: string }).bindingNote ?? "").trim() : null;
+      return [{ name, kind, envVar: envVar || null, required: entry.required === true, notes: notes || null, bindingStatus: toCredentialBindingStatus((entry as { bindingStatus?: unknown }).bindingStatus), bindingNote: bindingNote || null }];
     });
   } catch { return []; }
 }
@@ -766,6 +772,8 @@ function insertAutomationRecipe(db: DatabaseSync, input: AutomationRecipeInput):
     try {
       const credentialRefs = JSON.stringify((input.credentialRefs ?? []).map((r) => ({
         name: r.name, kind: r.kind, envVar: r.envVar ?? null, required: r.required === true, notes: r.notes ?? null,
+        bindingStatus: r.bindingStatus === "bound" || r.bindingStatus === "attested" ? r.bindingStatus : "unbound",
+        bindingNote: r.bindingNote ?? null,
       })));
       const permissionManifest = JSON.stringify((input.permissionManifest ?? []).map((p) => ({
         system: p.system, action: p.action, scope: p.scope, requiresExplicitAuthorization: p.requiresExplicitAuthorization === true, notes: p.notes ?? null,

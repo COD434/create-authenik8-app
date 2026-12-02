@@ -275,13 +275,18 @@ export type AutomationVerificationStatus = (typeof AUTOMATION_VERIFICATION_STATU
 export const AUTOMATION_LIFECYCLE_STATES = ["DRAFT", "CONFIGURATION", "TESTING", "APPROVED", "ACTIVE", "MONITORING"] as const;
 export type AutomationLifecycleState = (typeof AUTOMATION_LIFECYCLE_STATES)[number];
 
-/** Reference only - never stores secret values. */
+export const AUTOMATION_CREDENTIAL_BINDING_STATUSES = ["unbound", "bound", "attested"] as const;
+export type AutomationCredentialBindingStatus = (typeof AUTOMATION_CREDENTIAL_BINDING_STATUSES)[number];
+
+/** Reference only - never stores secret values. Design-time binding status is manual/attested, no remote checks. */
 export type AutomationCredentialRef = {
   name: string;
   kind: string;
   envVar: string | null;
   required: boolean;
   notes: string | null;
+  bindingStatus?: AutomationCredentialBindingStatus;
+  bindingNote?: string | null;
 };
 
 export type AutomationPermissionManifestEntry = {

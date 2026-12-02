@@ -438,7 +438,7 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
       expect(recipe.version).toBe("1.1.0");
       expect(recipe.requiredIntegrations).toEqual(["Slack"]);
       expect(recipe.lifecycleState).toBe("DRAFT");
-      expect(recipe.credentialRefs).toEqual([{ name: "Slack token", kind: "oauth", envVar: "SLACK_TOKEN", required: true, notes: "bot scope" }]);
+      expect(recipe.credentialRefs).toEqual([{ name: "Slack token", kind: "oauth", envVar: "SLACK_TOKEN", required: true, notes: "bot scope", bindingStatus: "unbound", bindingNote: null }]);
       expect(recipe.permissionManifest[0]?.requiresExplicitAuthorization).toBe(true);
 
       expect((await store.listAutomationRecipes()).map((entry) => entry.name)).toEqual(["Gap brief"]);

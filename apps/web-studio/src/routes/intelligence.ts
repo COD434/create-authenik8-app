@@ -9,6 +9,7 @@ import {
 } from "../intelligence/store.js";
 import {
   AUTOMATION_COMPLEXITIES,
+  AUTOMATION_CREDENTIAL_BINDING_STATUSES,
   AUTOMATION_LIFECYCLE_STATES,
   AUTOMATION_VERIFICATION_STATUSES,
   isOpportunityConfidence,
@@ -111,6 +112,8 @@ const createAutomationRecipeSchema = z.object({
     envVar: z.string().trim().max(120).nullish(),
     required: z.boolean().default(false),
     notes: z.string().trim().max(500).nullish(),
+    bindingStatus: z.enum(AUTOMATION_CREDENTIAL_BINDING_STATUSES).default("unbound"),
+    bindingNote: z.string().trim().max(500).nullish(),
   }).strict()).max(30).default([]),
   permissionManifest: z.array(z.object({
     system: z.string().trim().min(1).max(120),
@@ -247,7 +250,7 @@ async function handleCreateAutomation(ctx: RouteContext): Promise<void> {
     verificationStatus: parsed.data.verificationStatus,
     version: parsed.data.version ?? null,
     creatorPublisher: parsed.data.creatorPublisher ?? null,
-    credentialRefs: parsed.data.credentialRefs.map((r) => ({ name: r.name, kind: r.kind, envVar: r.envVar ?? null, required: r.required, notes: r.notes ?? null })),
+    credentialRefs: parsed.data.credentialRefs.map((r) => ({ name: r.name, kind: r.kind, envVar: r.envVar ?? null, required: r.required, notes: r.notes ?? null, bindingStatus: r.bindingStatus, bindingNote: r.bindingNote ?? null })),
     permissionManifest: parsed.data.permissionManifest.map((p) => ({ system: p.system, action: p.action, scope: p.scope, requiresExplicitAuthorization: p.requiresExplicitAuthorization, notes: p.notes ?? null })),
     prompt: parsed.data.prompt,
     tags: parsed.data.tags,
