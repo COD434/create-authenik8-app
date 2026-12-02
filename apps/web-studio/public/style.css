@@ -4265,6 +4265,11 @@ input[type="checkbox"] { accent-color: var(--accent); }
   border-top: 1px solid var(--border);
 }
 .intelligence-report h5.intelligence-section-title { font-size: 11px; margin: 0; }
+.intelligence-evidence-badge { font-size: 10px; padding: 1px 5px; border-radius: 999px; border: 1px solid var(--border); }
+.intelligence-evidence-observed { color: var(--text-2); }
+.intelligence-evidence-calculated { color: var(--accent, #6ea8fe); }
+.intelligence-evidence-ai { color: #d97706; border-color: rgba(217,119,6,.35); }
+.intelligence-evidence-unverified { color: var(--danger, #dc3545); }
 .intelligence-ai-input {
   width: 100%;
   padding: 8px 10px;

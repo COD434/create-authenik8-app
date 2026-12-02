@@ -346,7 +346,7 @@ function renderIntelligenceReport(report) {
   section.appendChild(actions);
 
   for (const reportSection of report.sections ?? []) {
-    section.appendChild(intelligenceElement("h5", "intelligence-section-title", `${reportSection.title} [${reportSection.kind}]`));
+    const h = intelligenceElement("h5", "intelligence-section-title", `${reportSection.title} `); h.appendChild(intelligenceElement("span", `intelligence-evidence-badge intelligence-evidence-${String(reportSection.kind || "unverified")}`, `[${reportSection.kind}]`)); section.appendChild(h);
     const list = document.createElement("ul");
     list.className = "intelligence-services";
     for (const line of reportSection.lines ?? []) {
