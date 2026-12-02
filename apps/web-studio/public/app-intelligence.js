@@ -976,15 +976,21 @@ function buildRecipeLifecycleRow(recipe) {
   row.append(select, evidence, btn); return row;
 }
 
-function renderRecipeReadinessCues(card, recipe) {
+function recipeReadinessCues(recipe) {
   const cues = [];
-  const refs = Array.isArray(recipe.credentialRefs) ? recipe.credentialRefs : [];
-  const unbound = refs.filter((r) => r.required && r.bindingStatus === "unbound").length;
+  const unbound = (Array.isArray(recipe.credentialRefs) ? recipe.credentialRefs : []).filter((r) => r.required && r.bindingStatus === "unbound").length;
   if (unbound > 0) cues.push(`${unbound} required credential ref(s) unbound`);
   const authPerms = (Array.isArray(recipe.permissionManifest) ? recipe.permissionManifest : []).filter((p) => p.requiresExplicitAuthorization).length;
   if (authPerms > 0) cues.push(`${authPerms} permission(s) require explicit authorization`);
   if (recipe.lifecycleState !== "APPROVED") cues.push(`lifecycle ${recipe.lifecycleState || "DRAFT"} (design-time only)`);
-  if (cues.length > 0) card.appendChild(intelligenceElement("p", "intelligence-source-line", `Readiness: ${cues.join("; ")}. No runtime execution enabled.`));
+  return cues;
+}
+async function exportRecipeAuditLog(recipe) {
+  try {
+    const body = await intelligenceRequest(`/api/intelligence/automations/${encodeURIComponent(recipe.id)}/lifecycle`);
+    const report = { exportedAt: new Date().toISOString(), recipe: { id: recipe.id, name: recipe.name, version: recipe.version, lifecycleState: recipe.lifecycleState, verificationStatus: recipe.verificationStatus }, readiness: recipeReadinessCues(recipe), credentialRefs: recipe.credentialRefs ?? [], permissionManifest: recipe.permissionManifest ?? [], events: Array.isArray(body.events) ? body.events : [], note: "Design-time audit export. No secret values. No runtime execution enabled." };
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: "application/json" })); a.download = `automation-audit-${recipe.id}.json`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href); setIntelligenceStatus("Automation audit exported.", "ok");
+  } catch (error) { setIntelligenceStatus(error.message, "error"); }
 }
 
 function renderIntelligenceRecipes(recipes) {
@@ -1032,7 +1038,8 @@ function renderIntelligenceRecipes(recipes) {
     if (Array.isArray(recipe.tags) && recipe.tags.length > 0) {
       card.appendChild(intelligenceElement("p", "intelligence-source-line", `Tags: ${recipe.tags.join(", ")}`));
     }
-    renderRecipeReadinessCues(card, recipe);
+    const readinessCues = recipeReadinessCues(recipe);
+    if (readinessCues.length > 0) card.appendChild(intelligenceElement("p", "intelligence-source-line", `Readiness: ${readinessCues.join("; ")}. No runtime execution enabled.`));
     card.appendChild(intelligenceElement("p", "intelligence-source-line", `Source: ${recipe.source.name}`));
 
     card.appendChild(buildRecipeLifecycleRow(recipe));
@@ -1058,12 +1065,17 @@ function renderIntelligenceRecipes(recipes) {
     auditBtn.className = "btn-secondary intelligence-mini-btn";
     auditBtn.textContent = "Audit log";
     auditBtn.addEventListener("click", () => { void toggleRecipeAuditLog(recipe.id, auditLog, auditBtn); });
+    const exportAuditBtn = document.createElement("button");
+    exportAuditBtn.type = "button";
+    exportAuditBtn.className = "btn-secondary intelligence-mini-btn";
+    exportAuditBtn.textContent = "Export audit";
+    exportAuditBtn.addEventListener("click", () => { void exportRecipeAuditLog(recipe); });
     const delBtn = document.createElement("button");
     delBtn.type = "button";
     delBtn.className = "btn-secondary intelligence-mini-btn";
     delBtn.textContent = "Delete";
     delBtn.addEventListener("click", () => { void deleteAutomationRecipe(recipe.id); });
-    actions.append(useBtn, customBtn, auditBtn, delBtn);
+    actions.append(useBtn, customBtn, auditBtn, exportAuditBtn, delBtn);
     card.appendChild(actions);
     card.appendChild(auditLog);
     intelligenceRecipes.appendChild(card);
