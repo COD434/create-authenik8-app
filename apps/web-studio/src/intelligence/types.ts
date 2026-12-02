@@ -275,6 +275,23 @@ export type AutomationVerificationStatus = (typeof AUTOMATION_VERIFICATION_STATU
 export const AUTOMATION_LIFECYCLE_STATES = ["DRAFT", "CONFIGURATION", "TESTING", "APPROVED", "ACTIVE", "MONITORING"] as const;
 export type AutomationLifecycleState = (typeof AUTOMATION_LIFECYCLE_STATES)[number];
 
+/** Reference only - never stores secret values. */
+export type AutomationCredentialRef = {
+  name: string;
+  kind: string;
+  envVar: string | null;
+  required: boolean;
+  notes: string | null;
+};
+
+export type AutomationPermissionManifestEntry = {
+  system: string;
+  action: string;
+  scope: string;
+  requiresExplicitAuthorization: boolean;
+  notes: string | null;
+};
+
 export type AutomationRecipe = {
   id: string;
   name: string;
@@ -291,6 +308,8 @@ export type AutomationRecipe = {
   version: string;
   creatorPublisher: string | null;
   lifecycleState: AutomationLifecycleState;
+  credentialRefs: AutomationCredentialRef[];
+  permissionManifest: AutomationPermissionManifestEntry[];
   prompt: string;
   tags: string[];
   createdAt: string;
@@ -312,6 +331,8 @@ export type AutomationRecipeInput = {
   verificationStatus?: AutomationVerificationStatus;
   version?: string | null;
   creatorPublisher?: string | null;
+  credentialRefs?: AutomationCredentialRef[];
+  permissionManifest?: AutomationPermissionManifestEntry[];
   prompt: string;
   tags: string[];
   source: SourceInput;

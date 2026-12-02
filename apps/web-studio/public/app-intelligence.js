@@ -998,6 +998,14 @@ function renderIntelligenceRecipes(recipes) {
     if (Array.isArray(recipe.requiredAiModels) && recipe.requiredAiModels.length > 0) {
       card.appendChild(intelligenceElement("p", "intelligence-source-line", `AI models: ${recipe.requiredAiModels.join(", ")}`));
     }
+    if (Array.isArray(recipe.credentialRefs) && recipe.credentialRefs.length > 0) {
+      const refs = recipe.credentialRefs.map((r) => `${r.name}${r.envVar ? ` (${r.envVar})` : ""}${r.required ? " *" : ""}`).join(", ");
+      card.appendChild(intelligenceElement("p", "intelligence-source-line", `Credential refs: ${refs}`));
+    }
+    if (Array.isArray(recipe.permissionManifest) && recipe.permissionManifest.length > 0) {
+      const perms = recipe.permissionManifest.map((p) => `${p.system}:${p.action}${p.requiresExplicitAuthorization ? " [auth]" : ""}`).join(", ");
+      card.appendChild(intelligenceElement("p", "intelligence-source-line", `Permissions: ${perms}`));
+    }
     if (Array.isArray(recipe.tags) && recipe.tags.length > 0) {
       card.appendChild(intelligenceElement("p", "intelligence-source-line", `Tags: ${recipe.tags.join(", ")}`));
     }

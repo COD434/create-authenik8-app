@@ -226,6 +226,8 @@ describe("market intelligence routes", () => {
       verificationStatus: "reviewed",
       version: "1.2.0",
       creatorPublisher: "Authenik8",
+      credentialRefs: [{ name: "Slack token", kind: "oauth", envVar: "SLACK_TOKEN", required: true, notes: null }],
+      permissionManifest: [{ system: "slack", action: "postMessage", scope: "channel:write", requiresExplicitAuthorization: true, notes: null }],
       prompt: "Summarize the provider gaps",
       tags: ["research"],
       source,
@@ -236,6 +238,17 @@ describe("market intelligence routes", () => {
     expect(recipe.verificationStatus).toBe("reviewed");
     expect(recipe.version).toBe("1.2.0");
     expect(recipe.technicalComplexity).toBe("medium");
+    expect(recipe.credentialRefs[0]?.envVar).toBe("SLACK_TOKEN");
+    expect(recipe.permissionManifest[0]?.requiresExplicitAuthorization).toBe(true);
+
+    const bad = await post("/api/intelligence/automations", {
+      name: "Bad refs",
+      prompt: "p",
+      tags: [],
+      source,
+      credentialRefs: [{ name: "x", kind: "api", envVar: "X", required: true, notes: null, value: "secret" }],
+    });
+    expect(bad.status).toBe(400);
 
     const list = await (await fetch(`${base}/api/intelligence/automations`)).json();
     expect(list.recipes.some((entry: { name: string }) => entry.name === "Competitive brief")).toBe(true);

@@ -251,6 +251,12 @@ const MIGRATIONS: readonly MigrationStep[] = [
   );
   CREATE INDEX idx_automation_lifecycle_event_recipe ON automation_lifecycle_event (recipe_id, created_at DESC);
   `,
+  `
+  -- Phase 10 / Step 6 (design-time): credential references and permission manifests.
+  -- Credential refs store names/env var refs only; never secret values.
+  ALTER TABLE automation_recipe ADD COLUMN credential_refs_json TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE automation_recipe ADD COLUMN permission_manifest_json TEXT NOT NULL DEFAULT '[]';
+  `,
 ];
 
 /** The schema version this build writes. Mirrors MIGRATIONS.length. */

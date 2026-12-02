@@ -10,8 +10,10 @@ import {
   isOpportunityConfidence,
   isOpportunityStatus,
   isPricingModel,
+  type AutomationCredentialRef,
   type AutomationLifecycleEvent,
   type AutomationLifecycleState,
+  type AutomationPermissionManifestEntry,
   type AutomationRecipe,
   type AutomationRecipeInput,
   type AutomationTechnicalComplexity,
@@ -619,6 +621,7 @@ const RECIPE_SELECT = `
   r.id, r.name, r.description, r.business_problem, r.intended_users_json, r.required_integrations_json,
   r.required_ai_models_json, r.configuration_requirements, r.estimated_operating_cost, r.technical_complexity,
   r.deployment_requirements, r.verification_status, r.version, r.creator_publisher, r.lifecycle_state,
+  r.credential_refs_json, r.permission_manifest_json,
   r.prompt, r.tags_json, r.created_at, r.updated_at,
   ms.id AS source_id, ms.kind AS source_kind, ms.name AS source_name, ms.url AS source_url, ms.retrieved_at AS source_retrieved_at
 `;
@@ -693,6 +696,38 @@ function toAutomationLifecycleState(value: string): AutomationLifecycleState {
   return "DRAFT";
 }
 
+function toCredentialRefs(value: string): AutomationCredentialRef[] {
+  try {
+    const parsed = JSON.parse(value);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((entry) => {
+      if (typeof entry !== "object" || entry === null) return [];
+      const name = typeof entry.name === "string" ? entry.name.trim() : "";
+      const kind = typeof entry.kind === "string" ? entry.kind.trim() : "";
+      if (!name || !kind) return [];
+      const envVar = typeof entry.envVar === "string" ? entry.envVar.trim() : null;
+      const notes = typeof entry.notes === "string" ? entry.notes.trim() : null;
+      return [{ name, kind, envVar: envVar || null, required: entry.required === true, notes: notes || null }];
+    });
+  } catch { return []; }
+}
+
+function toPermissionManifest(value: string): AutomationPermissionManifestEntry[] {
+  try {
+    const parsed = JSON.parse(value);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((entry) => {
+      if (typeof entry !== "object" || entry === null) return [];
+      const system = typeof entry.system === "string" ? entry.system.trim() : "";
+      const action = typeof entry.action === "string" ? entry.action.trim() : "";
+      const scope = typeof entry.scope === "string" ? entry.scope.trim() : "";
+      if (!system || !action || !scope) return [];
+      const notes = typeof entry.notes === "string" ? entry.notes.trim() : null;
+      return [{ system, action, scope, requiresExplicitAuthorization: entry.requiresExplicitAuthorization === true, notes: notes || null }];
+    });
+  } catch { return []; }
+}
+
 function toAutomationRecipe(row: Row): AutomationRecipe {
   return {
     id: text(row, "id"),
@@ -710,6 +745,8 @@ function toAutomationRecipe(row: Row): AutomationRecipe {
     version: text(row, "version"),
     creatorPublisher: nullableText(row, "creator_publisher"),
     lifecycleState: toAutomationLifecycleState(text(row, "lifecycle_state")),
+    credentialRefs: toCredentialRefs(text(row, "credential_refs_json")),
+    permissionManifest: toPermissionManifest(text(row, "permission_manifest_json")),
     prompt: text(row, "prompt"),
     tags: toTags(text(row, "tags_json")),
     createdAt: text(row, "created_at"),
@@ -727,19 +764,27 @@ function insertAutomationRecipe(db: DatabaseSync, input: AutomationRecipeInput):
   inTransaction(db, () => {
     const sourceId = resolveSource(db, input.source);
     try {
+      const credentialRefs = JSON.stringify((input.credentialRefs ?? []).map((r) => ({
+        name: r.name, kind: r.kind, envVar: r.envVar ?? null, required: r.required === true, notes: r.notes ?? null,
+      })));
+      const permissionManifest = JSON.stringify((input.permissionManifest ?? []).map((p) => ({
+        system: p.system, action: p.action, scope: p.scope, requiresExplicitAuthorization: p.requiresExplicitAuthorization === true, notes: p.notes ?? null,
+      })));
       db.prepare(
         `INSERT INTO automation_recipe (
           id, name, description, business_problem, intended_users_json, required_integrations_json,
           required_ai_models_json, configuration_requirements, estimated_operating_cost, technical_complexity,
           deployment_requirements, verification_status, version, creator_publisher, lifecycle_state,
+          credential_refs_json, permission_manifest_json,
           prompt, tags_json, source_id, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         id, input.name, input.description ?? null, input.businessProblem ?? null,
         JSON.stringify(input.intendedUsers ?? []), JSON.stringify(input.requiredIntegrations ?? []),
         JSON.stringify(input.requiredAiModels ?? []), input.configurationRequirements ?? null,
         input.estimatedOperatingCost ?? null, input.technicalComplexity ?? null,
         input.deploymentRequirements ?? null, verificationStatus, version, input.creatorPublisher ?? null, lifecycleState,
+        credentialRefs, permissionManifest,
         input.prompt, JSON.stringify(input.tags), sourceId, createdAt, createdAt,
       );
       db.prepare(

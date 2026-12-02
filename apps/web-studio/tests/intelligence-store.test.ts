@@ -425,6 +425,8 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
         verificationStatus: "reviewed",
         version: "1.1.0",
         creatorPublisher: "Authenik8",
+        credentialRefs: [{ name: "Slack token", kind: "oauth", envVar: "SLACK_TOKEN", required: true, notes: "bot scope" }],
+        permissionManifest: [{ system: "slack", action: "postMessage", scope: "channel:write", requiresExplicitAuthorization: true, notes: null }],
         prompt: "Analyze gaps for {{provider}}",
         tags: ["research", "mvp"],
         source,
@@ -436,6 +438,8 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
       expect(recipe.version).toBe("1.1.0");
       expect(recipe.requiredIntegrations).toEqual(["Slack"]);
       expect(recipe.lifecycleState).toBe("DRAFT");
+      expect(recipe.credentialRefs).toEqual([{ name: "Slack token", kind: "oauth", envVar: "SLACK_TOKEN", required: true, notes: "bot scope" }]);
+      expect(recipe.permissionManifest[0]?.requiresExplicitAuthorization).toBe(true);
 
       expect((await store.listAutomationRecipes()).map((entry) => entry.name)).toEqual(["Gap brief"]);
       expect((await store.getAutomationRecipe(recipe.id))?.id).toBe(recipe.id);
@@ -446,6 +450,8 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
       expect(defaults.verificationStatus).toBe("draft");
       expect(defaults.version).toBe("1.0.0");
       expect(defaults.intendedUsers).toEqual([]);
+      expect(defaults.credentialRefs).toEqual([]);
+      expect(defaults.permissionManifest).toEqual([]);
       await expect(store.createAutomationRecipe({ name: "gap brief", description: null, prompt: "y", tags: [], source }))
         .rejects.toBeInstanceOf(DuplicateRecordError);
     } finally {
