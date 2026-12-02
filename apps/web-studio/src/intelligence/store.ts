@@ -24,7 +24,6 @@ import {
   type Observation,
   type ObservationInput,
   type IntelligenceReport,
-  type IntelligenceReportSection,
   type OpportunityAssessmentInput,
   type OpportunityClassification,
   type OpportunityConfidence,
@@ -42,6 +41,7 @@ import {
   type SourceKind,
   type WorkspaceSummary,
 } from "./types.js";
+import { buildProviderReport } from "./report.js";
 
 /**
  * The one module that talks to the Market Intelligence SQLite file (ADR-0002).
@@ -945,96 +945,6 @@ function listSnapshots(db: DatabaseSync, providerId: string): OpportunitySnapsho
   }));
 }
 
-function collectReportSources(detail: ProviderDetail, snapshots: OpportunitySnapshot[]): MarketSource[] {
-  const sources = new Map<string, MarketSource>();
-  const add = (source: MarketSource) => { sources.set(source.id, source); };
-  add(detail.source);
-  for (const service of detail.services) add(service.source);
-  for (const observation of detail.observations) add(observation.source);
-  for (const snapshot of snapshots) add(snapshot.source);
-  return [...sources.values()];
-}
-
-function buildReportNextActions(detail: ProviderDetail, snapshots: OpportunitySnapshot[]): string[] {
-  const actions: string[] = [];
-  if (!detail.opportunityClassification) {
-    actions.push("Classify the opportunity (ESTABLISHED/EMERGING/UNDERSERVED/COMMODITISED) using sourced evidence.");
-  }
-  if (detail.services.length === 0) {
-    actions.push("Capture at least one service with pricing/deliverables and source attribution.");
-  }
-  if (detail.observations.length < 3) {
-    actions.push("Add more sourced observations to improve evidence quality before making build decisions.");
-  }
-  if (snapshots.some((s) => s.kind === "ai") || detail.opportunityFactors.some((f) => f.kind === "ai")) {
-    actions.push("Review captured AI interpretations as hypotheses only; validate with observed evidence before acting. Do not treat AI output as confirmed fact.");
-  }
-  if (detail.opportunityClassification === "UNDERSERVED" || detail.opportunityClassification === "EMERGING") {
-    actions.push("Draft a scoped MVP plan in Studio; identify integrations, credentials, and validation signals.");
-  }
-  if (detail.opportunityClassification === "COMMODITISED") {
-    actions.push("Validate differentiation before building; avoid treating commodity supply as unmet demand.");
-  }
-  if (actions.length === 0) actions.push("Review evidence and decide: monitor, customise an existing automation, or plan a build.");
-  return actions.map((line) => `- ${line}`);
-}
-
-function buildReportSections(detail: ProviderDetail, snapshots: OpportunitySnapshot[]): IntelligenceReportSection[] {
-  const observedLines = [
-    `Provider: ${detail.name} (${detail.category})`,
-    `Provider source: ${detail.source.name}${detail.source.url ? ` (${detail.source.url})` : ""}`,
-    `Services captured: ${detail.services.length}`,
-    `Observations captured: ${detail.observations.length}`,
-  ];
-  if (detail.website) observedLines.push(`Website: ${detail.website}`);
-  if (detail.description) observedLines.push(`Description: ${detail.description}`);
-  const serviceLines = detail.services.slice(0, 10).map((service) => {
-    const bits = [service.name, `pricing=${service.pricingModel}`];
-    if (service.priceNote) bits.push(`price=${service.priceNote}`);
-    bits.push(`source=${service.source.name}`);
-    return `- ${bits.join(" | ")}`;
-  });
-  const factorLines = detail.opportunityFactors.map((factor) => {
-    const value = factor.value === null ? "n/a" : String(factor.value);
-    return `- [${factor.kind}] ${factor.label}: ${value}${factor.unit ? ` ${factor.unit}` : ""}${factor.evidence ? ` — ${factor.evidence}` : ""}`;
-  });
-  const snapshotLines = snapshots.slice(0, 5).map((snap) =>
-    `- ${snap.createdAt}: ${snap.classification ?? "UNCLASSIFIED"} score=${snap.score ?? "n/a"} confidence=${snap.confidence ?? "n/a"} status=${snap.status ?? "n/a"} kind=${snap.kind} source=${snap.source.name}`);
-  const aiLines = snapshots.filter((snap) => snap.kind === "ai").slice(0, 5).map((snap) =>
-    `- [AI interpretation, not confirmed fact] ${snap.summary ?? "No summary"} (source: ${snap.source.name}, ${snap.createdAt})`);
-
-  const sections: IntelligenceReportSection[] = [{ title: "Observed facts", kind: "observed", lines: observedLines }];
-  if (serviceLines.length > 0) sections.push({ title: "Observed services", kind: "observed", lines: serviceLines });
-  if (factorLines.length > 0) sections.push({ title: "Opportunity factors", kind: "calculated", lines: factorLines });
-  if (aiLines.length > 0) sections.push({ title: "AI interpretations (not confirmed fact)", kind: "ai", lines: aiLines });
-  if (snapshotLines.length > 0) sections.push({ title: "Assessment history", kind: "calculated", lines: snapshotLines });
-  sections.push({ title: "Recommended next actions", kind: "calculated", lines: buildReportNextActions(detail, snapshots) });
-  return sections;
-}
-
-function buildProviderReport(detail: ProviderDetail, snapshots: OpportunitySnapshot[]): IntelligenceReport {
-  const summary = detail.opportunityClassification
-    ? `${detail.name} is currently classified as ${detail.opportunityClassification} with score ${detail.opportunityScore ?? "n/a"} (${detail.opportunityConfidence ?? "unknown confidence"}).`
-    : `${detail.name} has no opportunity classification yet; report contains observed facts only.`;
-  return {
-    providerId: detail.id,
-    providerName: detail.name,
-    generatedAt: new Date().toISOString(),
-    classification: detail.opportunityClassification,
-    score: detail.opportunityScore,
-    confidence: detail.opportunityConfidence,
-    status: detail.opportunityStatus,
-    summary,
-    sections: buildReportSections(detail, snapshots),
-    sources: collectReportSources(detail, snapshots),
-    caveats: [
-      "This report is generated from captured records only. It does not scrape or fabricate marketplace data.",
-      "Provider-level metrics (reviews/orders/rating) are not service-specific demand unless explicitly captured as such.",
-      "AI interpretations, if present, must be treated as interpretation and not confirmed fact.",
-      "Unverified claims are not confirmed demand.",
-    ],
-  };
-}
 
 function buildStore(db: DatabaseSync): IntelligenceStore {
   return {
