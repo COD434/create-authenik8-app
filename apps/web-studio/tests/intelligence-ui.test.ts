@@ -14,7 +14,7 @@ import { DEFAULT_MARKET_CATEGORIES } from "../src/intelligence/types.js";
 // provenance, capture validation, and Escape dismissal.
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
-const SCRIPTS = ["app-state.js", "app-ui.js", "app-markdown.js", "app-template.js", "app-agent.js", "app-intelligence.js"];
+const SCRIPTS = ["app-state.js", "app-ui.js", "app-markdown.js", "app-template.js", "app-agent.js", "app-intelligence.js", "app-intelligence-automations.js"];
 
 type FetchResponse = { ok: boolean; status: number; json: () => Promise<unknown> };
 type FetchInit = { method?: string; body?: string } | undefined;
