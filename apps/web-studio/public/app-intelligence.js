@@ -976,6 +976,17 @@ function buildRecipeLifecycleRow(recipe) {
   row.append(select, evidence, btn); return row;
 }
 
+function renderRecipeReadinessCues(card, recipe) {
+  const cues = [];
+  const refs = Array.isArray(recipe.credentialRefs) ? recipe.credentialRefs : [];
+  const unbound = refs.filter((r) => r.required && r.bindingStatus === "unbound").length;
+  if (unbound > 0) cues.push(`${unbound} required credential ref(s) unbound`);
+  const authPerms = (Array.isArray(recipe.permissionManifest) ? recipe.permissionManifest : []).filter((p) => p.requiresExplicitAuthorization).length;
+  if (authPerms > 0) cues.push(`${authPerms} permission(s) require explicit authorization`);
+  if (recipe.lifecycleState !== "APPROVED") cues.push(`lifecycle ${recipe.lifecycleState || "DRAFT"} (design-time only)`);
+  if (cues.length > 0) card.appendChild(intelligenceElement("p", "intelligence-source-line", `Readiness: ${cues.join("; ")}. No runtime execution enabled.`));
+}
+
 function renderIntelligenceRecipes(recipes) {
   intelligenceRecipes.textContent = "";
   if (!Array.isArray(recipes) || recipes.length === 0) {
@@ -1021,6 +1032,7 @@ function renderIntelligenceRecipes(recipes) {
     if (Array.isArray(recipe.tags) && recipe.tags.length > 0) {
       card.appendChild(intelligenceElement("p", "intelligence-source-line", `Tags: ${recipe.tags.join(", ")}`));
     }
+    renderRecipeReadinessCues(card, recipe);
     card.appendChild(intelligenceElement("p", "intelligence-source-line", `Source: ${recipe.source.name}`));
 
     card.appendChild(buildRecipeLifecycleRow(recipe));
