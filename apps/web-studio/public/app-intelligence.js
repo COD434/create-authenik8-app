@@ -188,6 +188,11 @@ function buildStudioPromptFromProvider(provider) {
       const value = factor.value === null ? "n/a" : String(factor.value);
       lines.push(`- [${factor.kind}] ${factor.label}: ${value}${factor.unit ? ` ${factor.unit}` : ""}${factor.evidence ? ` - ${factor.evidence}` : ""}`);
     }
+    const aiFactors = provider.opportunityFactors.filter((f) => f.kind === "ai").slice(0, 5);
+    if (aiFactors.length > 0) {
+      lines.push("", "Captured AI interpretations (cite as not confirmed fact; do not fabricate):");
+      for (const f of aiFactors) lines.push(`- [AI] ${f.label}: ${f.value ?? "n/a"}${f.evidence ? ` (${f.evidence})` : ""}`);
+    }
   }
   if (Array.isArray(provider.services) && provider.services.length > 0) {
     lines.push("", "Known services:");
@@ -216,6 +221,11 @@ function buildImplementationPlanPrompt(provider) {
     lines.push("", "Evidence factors:");
     for (const factor of provider.opportunityFactors.slice(0, 8)) {
       lines.push(`- [${factor.kind}] ${factor.label}: ${factor.value ?? "n/a"}${factor.unit ? ` ${factor.unit}` : ""}`);
+    }
+    const aiFactors = provider.opportunityFactors.filter((f) => f.kind === "ai").slice(0, 5);
+    if (aiFactors.length > 0) {
+      lines.push("", "Captured AI interpretations (cite as not confirmed fact; do not fabricate):");
+      for (const f of aiFactors) lines.push(`- [AI] ${f.label}: ${f.value ?? "n/a"}${f.evidence ? ` (${f.evidence})` : ""}`);
     }
   }
   lines.push(
@@ -252,6 +262,11 @@ function buildMarketIntelligenceAgentPrompt(provider) {
     lines.push("", "Evidence factors:");
     for (const factor of provider.opportunityFactors.slice(0, 10)) {
       lines.push(`- [${factor.kind}] ${factor.label}: ${factor.value ?? "n/a"}${factor.unit ? ` ${factor.unit}` : ""}`);
+    }
+    const aiFactors = provider.opportunityFactors.filter((f) => f.kind === "ai").slice(0, 5);
+    if (aiFactors.length > 0) {
+      lines.push("", "Captured AI interpretations (cite as not confirmed fact; do not fabricate):");
+      for (const f of aiFactors) lines.push(`- [AI] ${f.label}: ${f.value ?? "n/a"}${f.evidence ? ` (${f.evidence})` : ""}`);
     }
   }
   if (Array.isArray(provider.services) && provider.services.length > 0) {
