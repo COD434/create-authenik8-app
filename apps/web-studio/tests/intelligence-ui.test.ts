@@ -165,6 +165,14 @@ beforeAll(async () => {
       if (init?.method === "POST") return jsonResponse(201, { recipe: { id: "r-1", name: "Test", description: null, prompt: "Do thing", tags: [], createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z", source } });
       return jsonResponse(200, { recipes: [] });
     }
+    if (url.endsWith("/api/intelligence/automations/r-1/lifecycle")) {
+      return jsonResponse(200, {
+        events: [
+          { fromState: "TESTING", toState: "APPROVED", evidence: "Reviewed against checklist", note: null, createdAt: "2026-01-03T00:00:00.000Z", source },
+          { fromState: null, toState: "DRAFT", evidence: null, note: "created", createdAt: "2026-01-01T00:00:00.000Z", source },
+        ],
+      });
+    }
     if (url.startsWith("/api/intelligence/providers?") || url === "/api/intelligence/providers") {
       return jsonResponse(200, { providers: [providerSummary] });
     }
@@ -262,6 +270,27 @@ describe("Market intelligence dialog", () => {
 
     scriptFn("renderIntelligenceRecipes")([]);
     expect(document.getElementById("intelligence-recipes")!.textContent).toContain("No automation recipes yet");
+  });
+
+  it("shows design-time deployment readiness in the recipe audit view", async () => {
+    scriptFn("renderIntelligenceRecipes")([recipe]);
+    const auditBtn = [...document.querySelectorAll("#intelligence-recipes .intelligence-recipe-actions button")]
+      .find((button) => button.textContent === "Audit log") as HTMLButtonElement;
+    auditBtn.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const log = document.querySelector("#intelligence-recipes .intelligence-recipe-actions + .intelligence-audit-log") as HTMLElement;
+    expect(log).toBeTruthy();
+    expect(log.textContent).toContain("TESTING -> APPROVED [evidence: Reviewed against checklist] - source: Vendor site");
+    expect(log.textContent).toContain("Deployment readiness (design-time):");
+    expect(log.textContent).toContain("Lifecycle: DRAFT (ACTIVE/MONITORING gated)");
+    expect(log.textContent).toContain("Approval evidence: Reviewed against checklist (2026-01-03T00:00:00.000Z)");
+    expect(log.textContent).toContain("Required env vars (names only): SLACK_TOKEN");
+    expect(log.textContent).toContain("Unbound required refs: Slack token");
+    expect(log.textContent).toContain("Explicit-authorization permissions: slack:postMessage");
+    expect(log.textContent).toContain("Secrets included: no (names only)");
+    expect(log.textContent).toContain("Remote execution enabled: no (trust-boundary approval required)");
+    expect(auditBtn.textContent).toBe("Hide audit");
   });
 
   it("renders a record with its source, services, and observation history", async () => {

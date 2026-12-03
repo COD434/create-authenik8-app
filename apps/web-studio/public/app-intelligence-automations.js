@@ -22,11 +22,42 @@ async function deleteAutomationRecipe(id) {
   }
 }
 
-async function toggleRecipeAuditLog(recipeId, container, button) {
+/** Design-time readiness facts shared by the audit view and the JSON export. */
+function computeDeploymentReadiness(recipe, events) {
+  const approval = events.find((e) => e.toState === "APPROVED" && e.evidence);
+  const refs = Array.isArray(recipe.credentialRefs) ? recipe.credentialRefs : [];
+  const perms = Array.isArray(recipe.permissionManifest) ? recipe.permissionManifest : [];
+  return {
+    lifecycleState: recipe.lifecycleState || "DRAFT",
+    approvalEvidence: approval ? { at: approval.createdAt, evidence: approval.evidence } : null,
+    requiredEnvVars: refs.filter((r) => r.required && r.envVar).map((r) => r.envVar),
+    unboundRequiredRefs: refs.filter((r) => r.required && r.bindingStatus === "unbound").map((r) => r.name),
+    explicitAuthorizationPermissions: perms.filter((p) => p.requiresExplicitAuthorization).map((p) => `${p.system}:${p.action}`),
+    remoteExecutionEnabled: false,
+    secretsIncluded: false,
+  };
+}
+
+function appendDeploymentReadiness(container, recipe, events) {
+  const readiness = computeDeploymentReadiness(recipe, events);
+  const lines = [
+    "Deployment readiness (design-time):",
+    `Lifecycle: ${readiness.lifecycleState} (ACTIVE/MONITORING gated)`,
+    readiness.approvalEvidence ? `Approval evidence: ${readiness.approvalEvidence.evidence} (${readiness.approvalEvidence.at})` : "Approval evidence: none",
+    `Required env vars (names only): ${readiness.requiredEnvVars.join(", ") || "none"}`,
+    `Unbound required refs: ${readiness.unboundRequiredRefs.join(", ") || "none"}`,
+    `Explicit-authorization permissions: ${readiness.explicitAuthorizationPermissions.join(", ") || "none"}`,
+    "Secrets included: no (names only)",
+    "Remote execution enabled: no (trust-boundary approval required)",
+  ];
+  for (const line of lines) container.appendChild(intelligenceElement("p", "intelligence-source-line", line));
+}
+
+async function toggleRecipeAuditLog(recipe, container, button) {
   if (!container.hidden) { container.hidden = true; button.textContent = "Audit log"; return; }
   button.textContent = "Loading...";
   try {
-    const body = await intelligenceRequest(`/api/intelligence/automations/${encodeURIComponent(recipeId)}/lifecycle`);
+    const body = await intelligenceRequest(`/api/intelligence/automations/${encodeURIComponent(recipe.id)}/lifecycle`);
     container.textContent = "";
     const events = Array.isArray(body.events) ? body.events : [];
     if (events.length === 0) container.appendChild(intelligenceElement("p", "intelligence-source-line", "No lifecycle events."));
@@ -37,6 +68,7 @@ async function toggleRecipeAuditLog(recipeId, container, button) {
       const src = e.source?.name ? ` - source: ${e.source.name}` : "";
       container.appendChild(intelligenceElement("p", "intelligence-source-line", `${e.createdAt ? intelligenceDate(e.createdAt) : ""}: ${from} -> ${String(e.toState || "unknown")}${note}${evidence}${src}`));
     }
+    appendDeploymentReadiness(container, recipe, events);
     container.hidden = false; button.textContent = "Hide audit";
   } catch (error) { button.textContent = "Audit log"; setIntelligenceStatus(error.message, "error"); }
 }
@@ -76,10 +108,11 @@ function recipeReadinessCues(recipe) {
 }
 async function exportRecipeAuditLog(recipe) {
   try {
-    const body = await intelligenceRequest(`/api/intelligence/automations/${encodeURIComponent(recipe.id)}/lifecycle`); const events = Array.isArray(body.events) ? body.events : []; const la = events.find((e) => e.toState === "APPROVED" && e.evidence);
+    const body = await intelligenceRequest(`/api/intelligence/automations/${encodeURIComponent(recipe.id)}/lifecycle`); const events = Array.isArray(body.events) ? body.events : [];
+    const la = events.find((e) => e.toState === "APPROVED" && e.evidence);
     const refs = Array.isArray(recipe.credentialRefs) ? recipe.credentialRefs : [];
     const perms = Array.isArray(recipe.permissionManifest) ? recipe.permissionManifest : [];
-    const deploymentReadiness = { lifecycleState: recipe.lifecycleState || "DRAFT", approvalEvidence: la ? { at: la.createdAt, evidence: la.evidence } : null, requiredEnvVars: refs.filter((r) => r.required && r.envVar).map((r) => r.envVar), unboundRequiredRefs: refs.filter((r) => r.required && r.bindingStatus === "unbound").map((r) => r.name), explicitAuthorizationPermissions: perms.filter((p) => p.requiresExplicitAuthorization).map((p) => `${p.system}:${p.action}`), remoteExecutionEnabled: false, secretsIncluded: false };
+    const deploymentReadiness = computeDeploymentReadiness(recipe, events);
     const report = { exportedAt: new Date().toISOString(), recipe: { id: recipe.id, name: recipe.name, version: recipe.version, lifecycleState: recipe.lifecycleState, verificationStatus: recipe.verificationStatus }, readiness: recipeReadinessCues(recipe), deploymentReadiness, permissionAuthorizationNote: "Permissions marked [auth] requireExplicitAuthorization=true: obtain explicit user authorization before any external or destructive action (no runtime enforcement).", latestApproval: la ? { at: la.createdAt, evidence: la.evidence, source: la.source?.name ?? null, note: la.note ?? null } : null, credentialRefs: refs, permissionManifest: perms, events, note: "Design-time audit export. No secret values. No runtime execution enabled." };
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: "application/json" })); a.download = `automation-audit-${recipe.id}.json`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href); setIntelligenceStatus("Automation audit exported.", "ok");
   } catch (error) { setIntelligenceStatus(error.message, "error"); }
@@ -159,7 +192,7 @@ function buildRecipeActions(recipe, auditLog) {
   auditBtn.type = "button";
   auditBtn.className = "btn-secondary intelligence-mini-btn";
   auditBtn.textContent = "Audit log";
-  auditBtn.addEventListener("click", () => { void toggleRecipeAuditLog(recipe.id, auditLog, auditBtn); });
+  auditBtn.addEventListener("click", () => { void toggleRecipeAuditLog(recipe, auditLog, auditBtn); });
   const exportAuditBtn = document.createElement("button");
   exportAuditBtn.type = "button";
   exportAuditBtn.className = "btn-secondary intelligence-mini-btn";
