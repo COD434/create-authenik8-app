@@ -106,94 +106,105 @@ function buildRecipeReadinessChecklist(recipe) {
   return details;
 }
 
+function buildRecipeFacts(recipe) {
+  const facts = [];
+  if (recipe.description) facts.push(intelligenceElement("p", "intelligence-desc", recipe.description));
+  if (recipe.businessProblem) facts.push(intelligenceElement("p", "intelligence-source-line", `Problem: ${recipe.businessProblem}`));
+  const meta = [];
+  if (recipe.technicalComplexity) meta.push(`Complexity: ${recipe.technicalComplexity}`);
+  if (recipe.estimatedOperatingCost) meta.push(`Cost: ${recipe.estimatedOperatingCost}`);
+  if (recipe.creatorPublisher) meta.push(`Publisher: ${recipe.creatorPublisher}`);
+  if (meta.length > 0) facts.push(intelligenceElement("p", "intelligence-source-line", meta.join(" · ")));
+  if (Array.isArray(recipe.requiredIntegrations) && recipe.requiredIntegrations.length > 0) {
+    facts.push(intelligenceElement("p", "intelligence-source-line", `Integrations: ${recipe.requiredIntegrations.join(", ")}`));
+  }
+  if (Array.isArray(recipe.requiredAiModels) && recipe.requiredAiModels.length > 0) {
+    facts.push(intelligenceElement("p", "intelligence-source-line", `AI models: ${recipe.requiredAiModels.join(", ")}`));
+  }
+  if (Array.isArray(recipe.credentialRefs) && recipe.credentialRefs.length > 0) {
+    const refs = recipe.credentialRefs.map((r) => {
+      const binding = r.bindingStatus && r.bindingStatus !== "unbound" ? ` [${r.bindingStatus}]` : " [unbound]";
+      return `${r.name}${r.envVar ? ` (${r.envVar})` : ""}${r.required ? " *" : ""}${binding}`;
+    }).join(", ");
+    facts.push(intelligenceElement("p", "intelligence-source-line", `Credential refs (design-time, no secrets): ${refs}`));
+  }
+  if (Array.isArray(recipe.permissionManifest) && recipe.permissionManifest.length > 0) {
+    const perms = recipe.permissionManifest.map((p) => `${p.system}:${p.action}${p.requiresExplicitAuthorization ? " [auth]" : ""}`).join(", ");
+    facts.push(intelligenceElement("p", "intelligence-source-line", `Permissions: ${perms}`));
+  }
+  if (Array.isArray(recipe.tags) && recipe.tags.length > 0) {
+    facts.push(intelligenceElement("p", "intelligence-source-line", `Tags: ${recipe.tags.join(", ")}`));
+  }
+  const readinessCues = recipeReadinessCues(recipe);
+  if (readinessCues.length > 0) facts.push(intelligenceElement("p", "intelligence-source-line", `Readiness: ${readinessCues.join("; ")}. No runtime execution enabled.`));
+  facts.push(buildRecipeReadinessChecklist(recipe));
+  facts.push(intelligenceElement("p", "intelligence-source-line", `Source: ${recipe.source.name}`));
+  return facts;
+}
+
+function buildRecipeActions(recipe, auditLog) {
+  const actions = document.createElement("div");
+  actions.className = "intelligence-recipe-actions";
+  const useBtn = document.createElement("button");
+  useBtn.type = "button";
+  useBtn.className = "btn-primary intelligence-mini-btn";
+  useBtn.textContent = "Use automation";
+  useBtn.addEventListener("click", () => runAutomationRecipe(recipe, "use"));
+  const customBtn = document.createElement("button");
+  customBtn.type = "button";
+  customBtn.className = "btn-secondary intelligence-mini-btn";
+  customBtn.textContent = "Customise";
+  customBtn.addEventListener("click", () => runAutomationRecipe(recipe, "customise"));
+  const auditBtn = document.createElement("button");
+  auditBtn.type = "button";
+  auditBtn.className = "btn-secondary intelligence-mini-btn";
+  auditBtn.textContent = "Audit log";
+  auditBtn.addEventListener("click", () => { void toggleRecipeAuditLog(recipe.id, auditLog, auditBtn); });
+  const exportAuditBtn = document.createElement("button");
+  exportAuditBtn.type = "button";
+  exportAuditBtn.className = "btn-secondary intelligence-mini-btn";
+  exportAuditBtn.textContent = "Export audit";
+  exportAuditBtn.addEventListener("click", () => { void exportRecipeAuditLog(recipe); });
+  const delBtn = document.createElement("button");
+  delBtn.type = "button";
+  delBtn.className = "btn-secondary intelligence-mini-btn";
+  delBtn.textContent = "Delete";
+  delBtn.addEventListener("click", () => { void deleteAutomationRecipe(recipe.id); });
+  actions.append(useBtn, customBtn, auditBtn, exportAuditBtn, delBtn);
+  return actions;
+}
+
+function buildRecipeCard(recipe) {
+  const card = document.createElement("div");
+  card.className = "intelligence-recipe";
+  const head = document.createElement("div");
+  head.className = "intelligence-service-head";
+  head.appendChild(intelligenceElement("span", "intelligence-service-name", recipe.name));
+  const chip = document.createElement("span");
+  chip.className = "intelligence-chip";
+  chip.textContent = `${recipe.verificationStatus || "draft"} · v${recipe.version || "1.0.0"} · ${recipe.lifecycleState || "DRAFT"}`;
+  head.appendChild(chip);
+  card.appendChild(head);
+
+  for (const fact of buildRecipeFacts(recipe)) card.appendChild(fact);
+  card.appendChild(buildRecipeLifecycleRow(recipe));
+
+  const auditLog = document.createElement("div");
+  auditLog.className = "intelligence-audit-log";
+  auditLog.hidden = true;
+
+  card.appendChild(buildRecipeActions(recipe, auditLog));
+  card.appendChild(auditLog);
+  return card;
+}
+
 function renderIntelligenceRecipes(recipes) {
   intelligenceRecipes.textContent = "";
   if (!Array.isArray(recipes) || recipes.length === 0) {
     intelligenceRecipes.appendChild(intelligenceElement("p", "intelligence-empty", "No automation recipes yet. Save one to reuse a prompt."));
     return;
   }
-  for (const recipe of recipes) {
-    const card = document.createElement("div");
-    card.className = "intelligence-recipe";
-    const head = document.createElement("div");
-    head.className = "intelligence-service-head";
-    head.appendChild(intelligenceElement("span", "intelligence-service-name", recipe.name));
-    const status = document.createElement("span");
-    status.className = "intelligence-chip";
-    status.textContent = `${recipe.verificationStatus || "draft"} · v${recipe.version || "1.0.0"} · ${recipe.lifecycleState || "DRAFT"}`;
-    head.appendChild(status);
-    card.appendChild(head);
-
-    if (recipe.description) card.appendChild(intelligenceElement("p", "intelligence-desc", recipe.description));
-    if (recipe.businessProblem) card.appendChild(intelligenceElement("p", "intelligence-source-line", `Problem: ${recipe.businessProblem}`));
-    const meta = [];
-    if (recipe.technicalComplexity) meta.push(`Complexity: ${recipe.technicalComplexity}`);
-    if (recipe.estimatedOperatingCost) meta.push(`Cost: ${recipe.estimatedOperatingCost}`);
-    if (recipe.creatorPublisher) meta.push(`Publisher: ${recipe.creatorPublisher}`);
-    if (meta.length > 0) card.appendChild(intelligenceElement("p", "intelligence-source-line", meta.join(" · ")));
-    if (Array.isArray(recipe.requiredIntegrations) && recipe.requiredIntegrations.length > 0) {
-      card.appendChild(intelligenceElement("p", "intelligence-source-line", `Integrations: ${recipe.requiredIntegrations.join(", ")}`));
-    }
-    if (Array.isArray(recipe.requiredAiModels) && recipe.requiredAiModels.length > 0) {
-      card.appendChild(intelligenceElement("p", "intelligence-source-line", `AI models: ${recipe.requiredAiModels.join(", ")}`));
-    }
-    if (Array.isArray(recipe.credentialRefs) && recipe.credentialRefs.length > 0) {
-      const refs = recipe.credentialRefs.map((r) => {
-        const status = r.bindingStatus && r.bindingStatus !== "unbound" ? ` [${r.bindingStatus}]` : " [unbound]";
-        return `${r.name}${r.envVar ? ` (${r.envVar})` : ""}${r.required ? " *" : ""}${status}`;
-      }).join(", ");
-      card.appendChild(intelligenceElement("p", "intelligence-source-line", `Credential refs (design-time, no secrets): ${refs}`));
-    }
-    if (Array.isArray(recipe.permissionManifest) && recipe.permissionManifest.length > 0) {
-      const perms = recipe.permissionManifest.map((p) => `${p.system}:${p.action}${p.requiresExplicitAuthorization ? " [auth]" : ""}`).join(", ");
-      card.appendChild(intelligenceElement("p", "intelligence-source-line", `Permissions: ${perms}`));
-    }
-    if (Array.isArray(recipe.tags) && recipe.tags.length > 0) {
-      card.appendChild(intelligenceElement("p", "intelligence-source-line", `Tags: ${recipe.tags.join(", ")}`));
-    }
-    const readinessCues = recipeReadinessCues(recipe);
-    if (readinessCues.length > 0) card.appendChild(intelligenceElement("p", "intelligence-source-line", `Readiness: ${readinessCues.join("; ")}. No runtime execution enabled.`));
-    card.appendChild(buildRecipeReadinessChecklist(recipe));
-    card.appendChild(intelligenceElement("p", "intelligence-source-line", `Source: ${recipe.source.name}`));
-
-    card.appendChild(buildRecipeLifecycleRow(recipe));
-
-    const auditLog = document.createElement("div");
-    auditLog.className = "intelligence-audit-log";
-    auditLog.hidden = true;
-
-    const actions = document.createElement("div");
-    actions.className = "intelligence-recipe-actions";
-    const useBtn = document.createElement("button");
-    useBtn.type = "button";
-    useBtn.className = "btn-primary intelligence-mini-btn";
-    useBtn.textContent = "Use automation";
-    useBtn.addEventListener("click", () => runAutomationRecipe(recipe, "use"));
-    const customBtn = document.createElement("button");
-    customBtn.type = "button";
-    customBtn.className = "btn-secondary intelligence-mini-btn";
-    customBtn.textContent = "Customise";
-    customBtn.addEventListener("click", () => runAutomationRecipe(recipe, "customise"));
-    const auditBtn = document.createElement("button");
-    auditBtn.type = "button";
-    auditBtn.className = "btn-secondary intelligence-mini-btn";
-    auditBtn.textContent = "Audit log";
-    auditBtn.addEventListener("click", () => { void toggleRecipeAuditLog(recipe.id, auditLog, auditBtn); });
-    const exportAuditBtn = document.createElement("button");
-    exportAuditBtn.type = "button";
-    exportAuditBtn.className = "btn-secondary intelligence-mini-btn";
-    exportAuditBtn.textContent = "Export audit";
-    exportAuditBtn.addEventListener("click", () => { void exportRecipeAuditLog(recipe); });
-    const delBtn = document.createElement("button");
-    delBtn.type = "button";
-    delBtn.className = "btn-secondary intelligence-mini-btn";
-    delBtn.textContent = "Delete";
-    delBtn.addEventListener("click", () => { void deleteAutomationRecipe(recipe.id); });
-    actions.append(useBtn, customBtn, auditBtn, exportAuditBtn, delBtn);
-    card.appendChild(actions);
-    card.appendChild(auditLog);
-    intelligenceRecipes.appendChild(card);
-  }
+  for (const recipe of recipes) intelligenceRecipes.appendChild(buildRecipeCard(recipe));
 }
 
 async function refreshIntelligenceRecipes() {

@@ -96,6 +96,35 @@ const providerDetail = {
   ],
 };
 
+const recipe = {
+  id: "r-1",
+  name: "Competitive brief",
+  description: "Summarise a competitor weekly",
+  businessProblem: "Manual competitor monitoring",
+  intendedUsers: ["Founder"],
+  requiredIntegrations: ["Slack"],
+  requiredAiModels: [],
+  configurationRequirements: null,
+  estimatedOperatingCost: "$5/mo",
+  technicalComplexity: "low",
+  deploymentRequirements: null,
+  verificationStatus: "reviewed",
+  version: "1.1.0",
+  creatorPublisher: "Ops",
+  lifecycleState: "DRAFT",
+  credentialRefs: [
+    { name: "Slack token", kind: "oauth", envVar: "SLACK_TOKEN", required: true, notes: null, bindingStatus: "unbound", bindingNote: null },
+  ],
+  permissionManifest: [
+    { system: "slack", action: "postMessage", scope: "channel", requiresExplicitAuthorization: true, notes: null },
+  ],
+  prompt: "Post a weekly brief",
+  tags: ["research"],
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+  source,
+};
+
 beforeAll(async () => {
   const html = await readFile(path.join(publicDir, "index.html"), "utf8");
   const parsed = new DOMParser().parseFromString(html, "text/html");
@@ -210,6 +239,29 @@ describe("Market intelligence dialog", () => {
     const detail = document.getElementById("intelligence-detail") as HTMLElement;
     expect(detail.textContent).toContain("Select a provider");
     expect((document.getElementById("intelligence-observation") as HTMLElement).hidden).toBe(true);
+  });
+
+  it("renders an automation recipe card with provenance, readiness, and actions", () => {
+    scriptFn("renderIntelligenceRecipes")([recipe]);
+    const cards = [...document.querySelectorAll("#intelligence-recipes .intelligence-recipe")];
+    expect(cards).toHaveLength(1);
+    const card = cards[0] as HTMLElement;
+    expect(card.textContent).toContain("Competitive brief");
+    expect(card.textContent).toContain("reviewed · v1.1.0 · DRAFT");
+    expect(card.textContent).toContain("Summarise a competitor weekly");
+    expect(card.textContent).toContain("Integrations: Slack");
+    expect(card.textContent).toContain("Credential refs (design-time, no secrets): Slack token (SLACK_TOKEN) * [unbound]");
+    expect(card.textContent).toContain("slack:postMessage [auth]");
+    expect(card.textContent).toContain("Tags: research");
+    expect(card.textContent).toContain("Source: Vendor site");
+    expect(card.textContent).toContain("Secrets included: no (refs/names only)");
+    expect(card.textContent).toContain("Remote execution enabled: no");
+    const labels = [...card.querySelectorAll(".intelligence-recipe-actions button")].map((button) => button.textContent);
+    expect(labels).toEqual(["Set state", "Use automation", "Customise", "Audit log", "Export audit", "Delete"]);
+    expect(card.querySelectorAll("select").length).toBe(1);
+
+    scriptFn("renderIntelligenceRecipes")([]);
+    expect(document.getElementById("intelligence-recipes")!.textContent).toContain("No automation recipes yet");
   });
 
   it("renders a record with its source, services, and observation history", async () => {
