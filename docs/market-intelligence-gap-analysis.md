@@ -40,7 +40,7 @@
 
 ### Cross-cutting
 - **Two experiences / navigation not implemented.** No Workspace/Intelligence/Build/Manage nav model; no Business/Builder mode adaptation.
-- **Tenant/org entities missing.** Spec suggests User/Organisation/Workspace/Membership etc. Requires careful inspection before schema/auth changes; current Studio is local single-user desktop.
+- **Tenant/org entities missing.** Spec suggests User/Organisation/Workspace/Membership etc. Requires careful inspection before schema/auth changes; current Studio is local single-user desktop. **Inspection done:** see [market-intelligence-tenancy-inspection.md](./market-intelligence-tenancy-inspection.md) (research only; no schema/auth change).
 - **Market intelligence agent not implemented.** No dedicated research/classification/report agent.
 - **Security/audit gaps.** Source attribution exists; need clearer observed/calculated/AI/unverified labels, audit logging, secret redaction in exports/logs, untrusted-input handling.
 
