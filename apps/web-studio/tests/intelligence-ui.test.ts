@@ -14,7 +14,7 @@ import { DEFAULT_MARKET_CATEGORIES } from "../src/intelligence/types.js";
 // provenance, capture validation, and Escape dismissal.
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
-const SCRIPTS = ["app-state.js", "app-ui.js", "app-markdown.js", "app-template.js", "app-agent.js", "app-intelligence.js", "app-intelligence-prompts.js", "app-intelligence-automations.js"];
+const SCRIPTS = ["app-state.js", "app-ui.js", "app-markdown.js", "app-template.js", "app-agent.js", "app-intelligence.js", "app-intelligence-prompts.js", "app-intelligence-agent-evidence.js", "app-intelligence-automations.js"];
 
 type FetchResponse = { ok: boolean; status: number; json: () => Promise<unknown> };
 type FetchInit = { method?: string; body?: string } | undefined;
@@ -22,6 +22,7 @@ type FetchInit = { method?: string; body?: string } | undefined;
 let context: vm.Context;
 let fetchImpl: (url: string, init?: FetchInit) => Promise<FetchResponse>;
 let requests: Array<{ url: string; init: FetchInit }> = [];
+let postedAgentEvidence: Array<Record<string, unknown>> = [];
 
 function scriptFn(name: string): (...args: unknown[]) => unknown {
   const value = Reflect.get(context, name);
@@ -125,6 +126,18 @@ const recipe = {
   source,
 };
 
+const agentArtifact = {
+  id: "ae-1",
+  providerId: "p-1",
+  agent: "Studio build agent",
+  model: "gpt-5",
+  runRef: "ses-01J",
+  note: "No competitor publishes service-level pricing.",
+  kind: "ai",
+  source: { ...source, id: "src-9", name: "Studio agent run", url: null },
+  createdAt: "2026-01-04T00:00:00.000Z",
+};
+
 beforeAll(async () => {
   const html = await readFile(path.join(publicDir, "index.html"), "utf8");
   const parsed = new DOMParser().parseFromString(html, "text/html");
@@ -173,6 +186,23 @@ beforeAll(async () => {
         ],
       });
     }
+    if (url.endsWith("/agent-evidence")) {
+      if (init?.method === "POST") {
+        const sent = JSON.parse(String(init.body)) as Record<string, unknown>;
+        postedAgentEvidence.push(sent);
+        const sentSource = (sent.source ?? {}) as { name?: string; url?: string | null };
+        return jsonResponse(201, {
+          evidence: {
+            ...agentArtifact,
+            ...sent,
+            kind: "ai",
+            source: { ...source, id: "src-9", name: sentSource.name ?? "Studio agent run", url: sentSource.url ?? null },
+            createdAt: "2026-01-05T00:00:00.000Z",
+          },
+        });
+      }
+      return jsonResponse(200, { evidence: [agentArtifact] });
+    }
     if (url.startsWith("/api/intelligence/providers?") || url === "/api/intelligence/providers") {
       return jsonResponse(200, { providers: [providerSummary] });
     }
@@ -205,6 +235,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   requests = [];
+  postedAgentEvidence = [];
   (document.getElementById("intelligence-overlay") as HTMLElement).hidden = true;
   (document.getElementById("intelligence-capture") as HTMLElement).hidden = true;
   (document.getElementById("intelligence-capture-toggle") as HTMLButtonElement).setAttribute("aria-expanded", "false");
@@ -422,6 +453,51 @@ describe("Market intelligence dialog", () => {
     expect(reportText).toContain("## Observed facts [observed]");
     expect(reportText).toContain("- Unverified claims are not confirmed demand.");
     expect(reportText).toContain("Do not fabricate marketplace demand.");
+  });
+
+  it("shows and captures agent-run artifacts as labeled AI evidence", async () => {
+    await scriptFn("selectIntelligenceProvider")("p-1");
+    const section = document.querySelector("#intelligence-detail .intelligence-agent-evidence") as HTMLElement;
+    expect(section).toBeTruthy();
+    expect(section.textContent).toContain("Agent-run artifacts");
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(section.textContent).toContain("Studio build agent / gpt-5");
+    expect(section.textContent).toContain("No competitor publishes service-level pricing.");
+    expect(section.textContent).toContain("AI interpretation");
+    expect(section.textContent).toContain("source: Studio agent run");
+    expect(section.textContent).toContain("run: ses-01J");
+    expect(section.textContent).toContain("not confirmed fact");
+
+    const note = section.querySelector("textarea") as HTMLTextAreaElement;
+    const inputs = [...section.querySelectorAll("input")];
+    const agentInput = inputs.find((input) => input.placeholder.startsWith("Agent")) as HTMLInputElement;
+    const runRefInput = inputs.find((input) => input.placeholder.startsWith("Run reference")) as HTMLInputElement;
+    const sourceInput = inputs.find((input) => input.placeholder.startsWith("Source name")) as HTMLInputElement;
+    const buttons = [...section.querySelectorAll("button")];
+    const fromRun = buttons.find((button) => button.textContent === "Use last agent output") as HTMLButtonElement;
+    const save = buttons.find((button) => button.textContent === "Save as AI evidence") as HTMLButtonElement;
+
+    fromRun.click();
+    expect(document.getElementById("intelligence-status")!.textContent).toContain("No agent output yet");
+
+    note.value = "Two of three competitors list no public pricing.";
+    agentInput.value = "Explorer subagent";
+    runRefInput.value = "";
+    sourceInput.value = "Subagent run";
+    save.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(postedAgentEvidence).toHaveLength(1);
+    expect(postedAgentEvidence[0]).toMatchObject({
+      agent: "Explorer subagent",
+      note: "Two of three competitors list no public pricing.",
+      runRef: null,
+      source: { kind: "manual", name: "Subagent run", url: null },
+    });
+    expect(document.getElementById("intelligence-status")!.textContent).toContain("AI interpretation with source attribution");
+    expect(note.value).toBe("");
+    expect(section.textContent).toContain("Studio build agent / gpt-5");
   });
 
   it("switches between Business and Builder workspace modes", () => {

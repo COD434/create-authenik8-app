@@ -26,6 +26,7 @@ const STUDIO_APP_SCRIPTS = [
   "ship",
   "intelligence",
   "intelligence-prompts",
+  "intelligence-agent-evidence",
   "intelligence-automations",
   "palette",
   "boot",

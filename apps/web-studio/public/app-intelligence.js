@@ -497,6 +497,7 @@ function renderIntelligenceDetail(provider) {
   renderIntelligenceOpportunity(provider);
   renderIntelligenceServices(provider.services);
   renderIntelligenceHistory(provider.observations);
+  renderIntelligenceAgentEvidence(provider);
   intelligenceObservation.hidden = false;
 }
 
