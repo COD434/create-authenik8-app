@@ -86,6 +86,32 @@ export type OpportunitySnapshot = {
 };
 
 /**
+ * Step 5 / ADR-0010: verbatim output from an agent run, captured as evidence.
+ * `kind` is the literal "ai" set by the row decoder - agent output is model
+ * output, and nothing stored or sent by a client may relabel it as observed
+ * fact. `runRef` is an opaque reference (session or run id), never a path.
+ */
+export type AgentEvidence = {
+  id: string;
+  providerId: string;
+  agent: string;
+  model: string | null;
+  runRef: string | null;
+  note: string;
+  kind: "ai";
+  source: MarketSource;
+  createdAt: string;
+};
+
+export type AgentEvidenceInput = {
+  agent: string;
+  model: string | null;
+  runRef: string | null;
+  note: string;
+  source: SourceInput;
+};
+
+/**
  * Provider fields an observation may update. Each entry has a fixed prepared
  * statement in the store, so no identifier is ever built from input.
  */

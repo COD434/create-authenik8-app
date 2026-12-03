@@ -6,6 +6,8 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { migrate } from "./schema.js";
 import {
+  type AgentEvidence,
+  type AgentEvidenceInput,
   type AutomationLifecycleEvent,
   type AutomationLifecycleState,
   type AutomationRecipe,
@@ -36,6 +38,7 @@ import {
   nullableReal,
   nullableText,
   text,
+  toAgentEvidence,
   toAutomationLifecycleState,
   toAutomationRecipe,
   toLifecycleEvent,
@@ -128,6 +131,8 @@ export type IntelligenceStore = {
   getWorkspaceSummary(): Promise<WorkspaceSummary>;
   assessProviderOpportunity(providerId: string, input: OpportunityAssessmentInput): Promise<ProviderDetail>;
   listOpportunitySnapshots(providerId: string): Promise<OpportunitySnapshot[]>;
+  listAgentEvidence(providerId: string): Promise<AgentEvidence[]>;
+  addAgentEvidence(providerId: string, input: AgentEvidenceInput): Promise<AgentEvidence>;
   getProviderReport(providerId: string): Promise<IntelligenceReport | null>;
   listAutomationRecipes(): Promise<AutomationRecipe[]>;
   getAutomationRecipe(id: string): Promise<AutomationRecipe | null>;
@@ -248,6 +253,22 @@ const INSERT_SOURCE_SQL = "INSERT INTO market_source (id, kind, name, url, retri
 const FIND_SOURCE_SQL = "SELECT id FROM market_source WHERE kind = ? AND name = ? AND ((url IS NULL AND ? IS NULL) OR url = ?)";
 const TOUCH_SOURCE_SQL = "UPDATE market_source SET retrieved_at = ? WHERE id = ?";
 const FIND_PROVIDER_SQL = "SELECT id FROM provider WHERE id = ?";
+const INSERT_AGENT_EVIDENCE_SQL = "INSERT INTO agent_evidence (id, provider_id, agent, model, run_ref, note, source_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+const LIST_AGENT_EVIDENCE_SQL = `
+  SELECT e.id, e.provider_id, e.agent, e.model, e.run_ref, e.note, e.created_at,
+         ms.id AS source_id, ms.kind AS source_kind, ms.name AS source_name, ms.url AS source_url, ms.retrieved_at AS source_retrieved_at
+  FROM agent_evidence e
+  JOIN market_source ms ON ms.id = e.source_id
+  WHERE e.provider_id = ?
+  ORDER BY e.created_at DESC, e.id DESC
+`;
+const GET_AGENT_EVIDENCE_SQL = `
+  SELECT e.id, e.provider_id, e.agent, e.model, e.run_ref, e.note, e.created_at,
+         ms.id AS source_id, ms.kind AS source_kind, ms.name AS source_name, ms.url AS source_url, ms.retrieved_at AS source_retrieved_at
+  FROM agent_evidence e
+  JOIN market_source ms ON ms.id = e.source_id
+  WHERE e.id = ?
+`;
 
 /**
  * One fixed statement per observable field: the field name decides which
@@ -692,6 +713,35 @@ function listSnapshots(db: DatabaseSync, providerId: string): OpportunitySnapsho
   }));
 }
 
+/** ADR-0010 bounds. The route validates first; the store guards its own input. */
+const AGENT_EVIDENCE_AGENT_MAX = 120;
+const AGENT_EVIDENCE_NOTE_MAX = 2_000;
+const AGENT_EVIDENCE_RUN_REF_PATTERN = /^[A-Za-z0-9._:-]{1,120}$/;
+
+function listAgentEvidence(db: DatabaseSync, providerId: string): AgentEvidence[] {
+  if (db.prepare(FIND_PROVIDER_SQL).get(providerId) === undefined) throw new RecordNotFoundError("Provider not found");
+  return db.prepare(LIST_AGENT_EVIDENCE_SQL).all(providerId).map((row) => toAgentEvidence(row));
+}
+
+function insertAgentEvidence(db: DatabaseSync, providerId: string, input: AgentEvidenceInput): AgentEvidence {
+  const agent = input.agent.trim();
+  const note = input.note.trim();
+  const model = input.model?.trim() || null;
+  const runRef = input.runRef?.trim() || null;
+  if (agent.length === 0 || agent.length > AGENT_EVIDENCE_AGENT_MAX) throw new Error(`Agent name must be 1-${AGENT_EVIDENCE_AGENT_MAX} characters`);
+  if (note.length === 0 || note.length > AGENT_EVIDENCE_NOTE_MAX) throw new Error(`Artifact note must be 1-${AGENT_EVIDENCE_NOTE_MAX} characters`);
+  if (runRef !== null && !AGENT_EVIDENCE_RUN_REF_PATTERN.test(runRef)) throw new Error("Run reference may only contain letters, digits, dot, colon, dash, or underscore");
+  const id = randomUUID();
+  const createdAt = nowIso();
+  inTransaction(db, () => {
+    if (db.prepare(FIND_PROVIDER_SQL).get(providerId) === undefined) throw new RecordNotFoundError("Provider not found");
+    const sourceId = resolveSource(db, input.source);
+    db.prepare(INSERT_AGENT_EVIDENCE_SQL).run(id, providerId, agent, model, runRef, note, sourceId, createdAt);
+  });
+  const row = db.prepare(GET_AGENT_EVIDENCE_SQL).get(id);
+  if (row === undefined) throw new RecordNotFoundError("Agent evidence not found after create");
+  return toAgentEvidence(row);
+}
 
 function buildStore(db: DatabaseSync): IntelligenceStore {
   return {
@@ -711,10 +761,12 @@ function buildStore(db: DatabaseSync): IntelligenceStore {
     getWorkspaceSummary: async () => readWorkspaceSummary(db),
     assessProviderOpportunity: async (providerId, input) => assessOpportunity(db, providerId, input),
     listOpportunitySnapshots: async (providerId) => listSnapshots(db, providerId),
+    listAgentEvidence: async (providerId) => listAgentEvidence(db, providerId),
+    addAgentEvidence: async (providerId, input) => insertAgentEvidence(db, providerId, input),
     getProviderReport: async (providerId) => {
       const detail = readProviderDetail(db, providerId);
       if (detail === null) return null;
-      return buildProviderReport(detail, listSnapshots(db, providerId));
+      return buildProviderReport(detail, listSnapshots(db, providerId), listAgentEvidence(db, providerId));
     },
     listAutomationRecipes: async () => db.prepare(LIST_RECIPES_SQL).all().map((row) => toAutomationRecipe(row)),
     getAutomationRecipe: async (id) => {

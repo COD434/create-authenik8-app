@@ -3,6 +3,7 @@ import {
   isOpportunityConfidence,
   isOpportunityStatus,
   isPricingModel,
+  type AgentEvidence,
   type AutomationCredentialRef,
   type AutomationLifecycleEvent,
   type AutomationLifecycleState,
@@ -292,5 +293,20 @@ export function toLifecycleEvent(row: Row): AutomationLifecycleEvent {
     evidence: nullableText(row, "evidence"),
     createdAt: text(row, "created_at"),
     source: toSource(row),
+  };
+}
+
+/** ADR-0010: the kind is assigned here, never read from the row. */
+export function toAgentEvidence(row: Row): AgentEvidence {
+  return {
+    id: text(row, "id"),
+    providerId: text(row, "provider_id"),
+    agent: text(row, "agent"),
+    model: nullableText(row, "model"),
+    runRef: nullableText(row, "run_ref"),
+    note: text(row, "note"),
+    kind: "ai",
+    source: toSource(row),
+    createdAt: text(row, "created_at"),
   };
 }

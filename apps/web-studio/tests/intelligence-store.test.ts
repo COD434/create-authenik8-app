@@ -259,6 +259,12 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
       for (const value of AUTOMATION_LIFECYCLE_STATES) expect(definition("automation_recipe")).toContain(`'${value}'`);
       for (const value of AUTOMATION_LIFECYCLE_STATES) expect(definition("automation_lifecycle_event")).toContain(`'${value}'`);
 
+      // ADR-0010: no stored kind column to relabel, mandatory note + provenance.
+      const agentEvidenceDdl = definition("agent_evidence");
+      expect(agentEvidenceDdl).toContain("note TEXT NOT NULL");
+      expect(agentEvidenceDdl).toContain("source_id TEXT NOT NULL");
+      expect(agentEvidenceDdl).not.toContain("kind TEXT");
+
       const seeded = db.prepare("SELECT slug FROM market_category ORDER BY sort_order, slug").all().map((row) => row.slug);
       expect(seeded).toEqual([...DEFAULT_MARKET_CATEGORIES]);
 
@@ -408,6 +414,92 @@ describe.skipIf(!canUseSqlite)("intelligence store", () => {
       const snapshots = await store.listOpportunitySnapshots(provider.id);
       expect(snapshots[0]?.kind).toBe("ai");
       expect(snapshots[0]?.source.name).toBe("GPT-4o analysis");
+    } finally {
+      store.close();
+    }
+  });
+
+  it("captures agent-run artifacts as sourced AI evidence", async () => {
+    const store = await openIntelligenceStore(root);
+    try {
+      const provider = await store.createProvider({ name: "Agent Co", category: "data-and-research-automation", website: null, description: null, source });
+      const artifact = await store.addAgentEvidence(provider.id, {
+        agent: "Studio build agent",
+        model: "gpt-5",
+        runRef: "ses-01J",
+        note: "Three competitors publish no public pricing page.",
+        source: { kind: "manual", name: "Studio agent run", url: null },
+      });
+      expect(artifact.kind).toBe("ai");
+      expect(artifact.providerId).toBe(provider.id);
+      expect(artifact.runRef).toBe("ses-01J");
+      expect(artifact.source.name).toBe("Studio agent run");
+      expect(artifact.createdAt.length).toBeGreaterThan(0);
+
+      const listed = await store.listAgentEvidence(provider.id);
+      expect(listed).toHaveLength(1);
+      expect(listed[0]?.id).toBe(artifact.id);
+      expect(listed[0]?.note).toBe("Three competitors publish no public pricing page.");
+      expect(listed[0]?.kind).toBe("ai");
+    } finally {
+      store.close();
+    }
+  });
+
+  it("refuses agent evidence without a provider or with an unsafe run reference", async () => {
+    const store = await openIntelligenceStore(root);
+    try {
+      await expect(store.addAgentEvidence("missing-provider", {
+        agent: "Studio build agent",
+        model: null,
+        runRef: null,
+        note: "note",
+        source,
+      })).rejects.toThrow("Provider not found");
+      await expect(store.listAgentEvidence("missing-provider")).rejects.toThrow("Provider not found");
+
+      const provider = await store.createProvider({ name: "Ref Co", category: "ai-agents-and-chatbots", website: null, description: null, source });
+      await expect(store.addAgentEvidence(provider.id, {
+        agent: "Studio build agent",
+        model: null,
+        runRef: "../../etc/passwd",
+        note: "note",
+        source,
+      })).rejects.toThrow("Run reference");
+      expect(await store.listAgentEvidence(provider.id)).toHaveLength(0);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("deletes agent evidence with its provider and keeps the report free of it", async () => {
+    const store = await openIntelligenceStore(root);
+    try {
+      const provider = await store.createProvider({ name: "Cascade Co", category: "marketing-automation", website: null, description: null, source });
+      await store.addAgentEvidence(provider.id, {
+        agent: "Explorer subagent",
+        model: null,
+        runRef: null,
+        note: "Sourced from the last run.",
+        source: { kind: "manual", name: "Subagent run", url: null },
+      });
+      const report = await store.getProviderReport(provider.id);
+      expect(report?.sections.some((s) => s.title === "Agent-run artifacts (AI interpretation, not confirmed fact)" && s.kind === "ai")).toBe(true);
+      expect(report?.sections.find((s) => s.title.startsWith("Agent-run"))?.lines.some((l) => l.includes("not confirmed fact") && l.includes("Subagent run"))).toBe(true);
+      expect(report?.sections.find((s) => s.title === "Recommended next actions")?.lines.some((l) => l.includes("agent-run artifacts"))).toBe(true);
+      expect(report?.sources.some((s) => s.name === "Subagent run")).toBe(true);
+
+      await store.addAgentEvidence(provider.id, {
+        agent: "Reviewer subagent",
+        model: null,
+        runRef: null,
+        note: "Second artifact.",
+        source: { kind: "manual", name: "Subagent run", url: null },
+      });
+      const listed = await store.listAgentEvidence(provider.id);
+      expect(listed).toHaveLength(2);
+      expect(listed.map((entry) => entry.agent).sort()).toEqual(["Explorer subagent", "Reviewer subagent"]);
+      expect(listed.every((entry) => entry.kind === "ai")).toBe(true);
     } finally {
       store.close();
     }

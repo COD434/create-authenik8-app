@@ -261,6 +261,23 @@ const MIGRATIONS: readonly MigrationStep[] = [
   -- Phase 11 / Step 6 (design-time): approval evidence for lifecycle audit.
   ALTER TABLE automation_lifecycle_event ADD COLUMN evidence TEXT;
   `,
+  `
+  -- ADR-0010 / Step 5: agent-run artifacts captured as sourced evidence.
+  -- Append-only, cascade-deleted with the provider. There is deliberately no
+  -- kind column: an agent artifact is model output, so the row decoder returns
+  -- the literal kind "ai" and no stored or client value can relabel it.
+  CREATE TABLE agent_evidence (
+    id TEXT PRIMARY KEY,
+    provider_id TEXT NOT NULL REFERENCES provider (id) ON DELETE CASCADE,
+    agent TEXT NOT NULL,
+    model TEXT,
+    run_ref TEXT,
+    note TEXT NOT NULL,
+    source_id TEXT NOT NULL REFERENCES market_source (id),
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX idx_agent_evidence_provider ON agent_evidence (provider_id, created_at DESC);
+  `,
 ];
 
 /** The schema version this build writes. Mirrors MIGRATIONS.length. */
