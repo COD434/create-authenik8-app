@@ -14,7 +14,7 @@ import { DEFAULT_MARKET_CATEGORIES } from "../src/intelligence/types.js";
 // provenance, capture validation, and Escape dismissal.
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
-const SCRIPTS = ["app-state.js", "app-ui.js", "app-markdown.js", "app-template.js", "app-agent.js", "app-intelligence.js", "app-intelligence-automations.js"];
+const SCRIPTS = ["app-state.js", "app-ui.js", "app-markdown.js", "app-template.js", "app-agent.js", "app-intelligence.js", "app-intelligence-prompts.js", "app-intelligence-automations.js"];
 
 type FetchResponse = { ok: boolean; status: number; json: () => Promise<unknown> };
 type FetchInit = { method?: string; body?: string } | undefined;
@@ -349,6 +349,50 @@ describe("Market intelligence dialog", () => {
     expect(prompt).toContain("Stripe");
     expect(prompt).toContain("Vendor site");
     expect(prompt).toContain("82/100");
+  });
+
+  it("builds evidence-labeled prompts without fabricating demand", () => {
+    const detail = { ...providerDetail, opportunityClassification: "UNDERSERVED", opportunityFactors: [
+      { key: "orders", label: "Provider total completed orders", value: 420, kind: "observed", evidence: "Seller-wide total; not service-specific demand." },
+      { key: "gap", label: "Underserved niche", value: "high", kind: "ai", evidence: "Interpretation from captured factors." },
+      { key: "rumour", label: "Rumoured demand surge", value: null, kind: "unverified" },
+    ] };
+
+    const build = String(scriptFn("buildStudioPromptFromProvider")(detail));
+    expect(build).toContain("Research-backed build brief: Stripe");
+    expect(build).toContain("Source: Vendor site");
+    expect(build).toContain("[observed] Provider total completed orders: 420");
+    expect(build).toContain("Captured AI interpretations (cite as not confirmed fact; do not fabricate):");
+    expect(build).toContain("[AI] Underserved niche: high");
+    expect(build).toContain("distinguish observed, calculated, AI interpretation, and unverified claims");
+    expect(build).not.toMatch(/guaranteed demand|proven demand/i);
+
+    const plan = String(scriptFn("buildImplementationPlanPrompt")(detail));
+    expect(plan).toContain("Implementation plan brief: Stripe");
+    expect(plan).toContain("(evidence-labeled, not a guarantee)");
+    expect(plan).toContain("env vars (names only)");
+    expect(plan).toContain("no remote execution without approval");
+
+    const agent = String(scriptFn("buildMarketIntelligenceAgentPrompt")(detail));
+    expect(agent).toContain("Market Intelligence Agent");
+    expect(agent).toContain("clearly labeled as AI interpretation, not fact");
+    expect(agent).toContain("do not scrape or fabricate marketplace data");
+
+    const reportText = String(scriptFn("formatIntelligenceReportForPrompt")({
+      providerName: "Stripe",
+      generatedAt: "2026-01-02T00:00:00.000Z",
+      classification: "UNDERSERVED",
+      score: 82,
+      confidence: "high",
+      status: "pursuing",
+      summary: "Observed gap in payments tooling.",
+      sections: [{ title: "Observed facts", kind: "observed", lines: ["Provider: Stripe"] }],
+      caveats: ["Unverified claims are not confirmed demand."],
+    }));
+    expect(reportText).toContain("Classification: UNDERSERVED");
+    expect(reportText).toContain("## Observed facts [observed]");
+    expect(reportText).toContain("- Unverified claims are not confirmed demand.");
+    expect(reportText).toContain("Do not fabricate marketplace demand.");
   });
 
   it("switches between Business and Builder workspace modes", () => {

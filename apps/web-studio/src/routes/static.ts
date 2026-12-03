@@ -25,6 +25,7 @@ const STUDIO_APP_SCRIPTS = [
   "shell",
   "ship",
   "intelligence",
+  "intelligence-prompts",
   "intelligence-automations",
   "palette",
   "boot",
