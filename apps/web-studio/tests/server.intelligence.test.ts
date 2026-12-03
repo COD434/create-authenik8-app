@@ -323,6 +323,64 @@ describe("market intelligence routes", () => {
     expect(body.report.caveats.length).toBeGreaterThan(0);
   });
 
+  it("captures agent-run artifacts as labeled AI evidence and cites them in the report", async () => {
+    const created = await post("/api/intelligence/providers", { name: "Agent Route", category: "data-and-research-automation", source });
+    const provider = (await created.json()).provider;
+    const route = `${base}/api/intelligence/providers/${provider.id}/agent-evidence`;
+
+    const saved = await post(`/api/intelligence/providers/${provider.id}/agent-evidence`, {
+      agent: "Studio build agent",
+      model: "gpt-5",
+      runRef: "ses-01J",
+      note: "No competitor publishes service-level pricing.",
+      kind: "observed",
+      source: { kind: "manual", name: "Studio agent run", url: null },
+    });
+    expect(saved.status).toBe(201);
+    const evidence = (await saved.json()).evidence;
+    expect(evidence.providerId).toBe(provider.id);
+    // The kind is structural: a client cannot relabel agent output as observed.
+    expect(evidence.kind).toBe("ai");
+    expect(evidence.source.name).toBe("Studio agent run");
+    expect(evidence.runRef).toBe("ses-01J");
+
+    const list = await (await fetch(route)).json();
+    expect(list.evidence).toHaveLength(1);
+    expect(list.evidence[0].note).toBe("No competitor publishes service-level pricing.");
+
+    const report = await (await fetch(`${base}/api/intelligence/providers/${provider.id}/report`)).json();
+    const section = report.report.sections.find((s: { title: string }) => s.title.startsWith("Agent-run artifacts"));
+    expect(section.kind).toBe("ai");
+    expect(section.lines[0]).toContain("not confirmed fact");
+    expect(section.lines[0]).toContain("Studio agent run");
+    expect(report.report.sources.some((s: { name: string }) => s.name === "Studio agent run")).toBe(true);
+  });
+
+  it("refuses agent evidence without provenance, with a bad run reference, or without a provider", async () => {
+    const created = await post("/api/intelligence/providers", { name: "Agent Validation Co", category: "ai-agents-and-chatbots", source });
+    const provider = (await created.json()).provider;
+
+    const noSource = await post(`/api/intelligence/providers/${provider.id}/agent-evidence`, { agent: "Studio build agent", note: "text" });
+    expect(noSource.status).toBe(400);
+    expect((await noSource.json()).error).toContain("source");
+
+    const emptyNote = await post(`/api/intelligence/providers/${provider.id}/agent-evidence`, { agent: "Studio build agent", note: "   ", source });
+    expect(emptyNote.status).toBe(400);
+
+    const badRunRef = await post(`/api/intelligence/providers/${provider.id}/agent-evidence`, {
+      agent: "Studio build agent",
+      runRef: "../../etc/passwd",
+      note: "text",
+      source,
+    });
+    expect(badRunRef.status).toBe(400);
+    expect((await badRunRef.json()).error).toContain("Run reference");
+
+    const missing = "00000000-0000-4000-8000-000000000000";
+    expect((await post(`/api/intelligence/providers/${missing}/agent-evidence`, { agent: "a", note: "text", source })).status).toBe(404);
+    expect((await fetch(`${base}/api/intelligence/providers/${missing}/agent-evidence`)).status).toBe(404);
+  });
+
   it("exports a handoff package without remote execution or secret values", async () => {
     const created = await post("/api/intelligence/providers", {
       name: "Handoff Co",

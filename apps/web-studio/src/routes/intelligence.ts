@@ -151,6 +151,17 @@ const assessOpportunitySchema = z.object({
   source: sourceSchema,
 });
 
+/** ADR-0010: capture one agent-run artifact as sourced, labeled evidence. */
+const agentEvidenceSchema = z.object({
+  agent: z.string().trim().min(1).max(120),
+  model: z.string().trim().max(120).nullish(),
+  runRef: z.string().trim().max(120)
+    .regex(/^[A-Za-z0-9._:-]*$/, "Run reference may only contain letters, digits, dot, colon, dash, or underscore")
+    .nullish(),
+  note: z.string().trim().min(1).max(2000),
+  source: sourceSchema,
+});
+
 type BodyRead = { ok: true; raw: unknown } | { ok: false };
 
 /** Read and parse the body, sending the failure itself when it is unusable. */
@@ -506,6 +517,27 @@ async function handleOpportunitySnapshots(ctx: RouteContext, providerId: string)
   sendJson(ctx.res, 200, { snapshots });
 }
 
+async function handleAgentEvidence(ctx: RouteContext, providerId: string): Promise<void> {
+  if (ctx.req.method === "GET") {
+    const evidence = await withIntelligenceStore(ctx.deps.sandboxRoot, (store) => store.listAgentEvidence(providerId));
+    sendJson(ctx.res, 200, { evidence });
+    return;
+  }
+  if (ctx.req.method !== "POST") { methodNotAllowed(ctx); return; }
+  const body = await readJsonBody(ctx);
+  if (!body.ok) return;
+  const parsed = agentEvidenceSchema.safeParse(body.raw);
+  if (!parsed.success) { sendIssue(ctx, 400, parsed.error); return; }
+  const evidence = await withIntelligenceStore(ctx.deps.sandboxRoot, (store) => store.addAgentEvidence(providerId, {
+    agent: parsed.data.agent,
+    model: parsed.data.model ?? null,
+    runRef: parsed.data.runRef || null,
+    note: parsed.data.note,
+    source: toSourceInput(parsed.data.source),
+  }));
+  sendJson(ctx.res, 201, { evidence });
+}
+
 async function handleProviderReport(ctx: RouteContext, providerId: string): Promise<void> {
   if (ctx.req.method !== "GET") { methodNotAllowed(ctx); return; }
   const report = await withIntelligenceStore(ctx.deps.sandboxRoot, (store) => store.getProviderReport(providerId));
@@ -520,6 +552,7 @@ async function dispatchProviderSubroute(ctx: RouteContext, pathname: string): Pr
     [/^\/api\/intelligence\/providers\/([^/]+)\/handoff$/, handleProviderHandoff],
     [/^\/api\/intelligence\/providers\/([^/]+)\/assessment$/, handleOpportunityAssessment],
     [/^\/api\/intelligence\/providers\/([^/]+)\/snapshots$/, handleOpportunitySnapshots],
+    [/^\/api\/intelligence\/providers\/([^/]+)\/agent-evidence$/, handleAgentEvidence],
     [/^\/api\/intelligence\/providers\/([^/]+)\/report$/, handleProviderReport],
     [/^\/api\/intelligence\/providers\/([^/]+)$/, handleProviderDetail],
   ];
