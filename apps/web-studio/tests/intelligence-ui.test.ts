@@ -478,6 +478,58 @@ describe("Market intelligence dialog", () => {
     expect(reportText).toContain("Do not fabricate marketplace demand.");
   });
 
+  it("carries a stated business problem into build and plan briefs as user input", () => {
+    const problem = "Qualify inbound leads and create CRM tasks";
+    const withProblem = String(scriptFn("buildStudioPromptFromProvider")(providerDetail, `  ${problem}  `));
+    expect(withProblem).toContain("Business problem (stated by you, not market evidence):");
+    expect(withProblem).toContain(problem);
+    // The problem is user text, so it must not read as a sourced fact.
+    expect(withProblem).not.toContain(`Source: ${problem}`);
+
+    const planWithProblem = String(scriptFn("buildImplementationPlanPrompt")(providerDetail, problem));
+    expect(planWithProblem).toContain("Business problem (stated by you, not market evidence):");
+    expect(planWithProblem).toContain(problem);
+
+    // No problem (or a blank one) changes nothing, so Builder-mode output is stable.
+    const blank = String(scriptFn("buildStudioPromptFromProvider")(providerDetail, "   "));
+    expect(blank).not.toContain("Business problem (stated by you");
+    expect(blank).toContain("Research-backed build brief: Stripe");
+  });
+
+  it("offers a Plan action on a recommendation and carries the problem through", async () => {
+    scriptFn("openIntelligence")(document.getElementById("intelligence-business-btn"), "business");
+    (document.getElementById("intelligence-problem-input") as HTMLTextAreaElement).value =
+      "Qualify inbound leads and create CRM tasks";
+    await scriptFn("refreshIntelligenceSummary")();
+
+    const card = document.querySelector(".intelligence-recommendation") as HTMLElement | null;
+    expect(card).toBeTruthy();
+    const buttons = [...card!.querySelectorAll("button")] as HTMLButtonElement[];
+    expect(buttons.map((button) => button.textContent)).toEqual(["Inspect", "Plan", "Build"]);
+
+    buttons.find((button) => button.textContent === "Plan")!.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect((document.getElementById("intelligence-overlay") as HTMLElement).hidden).toBe(true);
+    const planPrompt = (document.getElementById("prompt") as HTMLTextAreaElement).value;
+    expect(planPrompt).toContain("Implementation plan brief: Stripe");
+    expect(planPrompt).toContain("Business problem (stated by you, not market evidence):");
+    expect(planPrompt).toContain("Qualify inbound leads and create CRM tasks");
+    expect(planPrompt).toContain("env vars (names only)");
+
+    scriptFn("openIntelligence")(document.getElementById("intelligence-business-btn"), "business");
+    await scriptFn("refreshIntelligenceSummary")();
+    const rebuilt = [...document.querySelectorAll(".intelligence-recommendation button")] as HTMLButtonElement[];
+    rebuilt.find((button) => button.textContent === "Build")!.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const buildPrompt = (document.getElementById("prompt") as HTMLTextAreaElement).value;
+    expect(buildPrompt).toContain("Research-backed build brief: Stripe");
+    expect(buildPrompt).toContain("Business problem (stated by you, not market evidence):");
+    expect(buildPrompt).toContain("Qualify inbound leads and create CRM tasks");
+    expect(buildPrompt).toContain("Source: Vendor site");
+    scriptFn("closeIntelligence")();
+    scriptFn("setIntelligenceMode")("builder");
+  });
+
   it("shows and captures agent-run artifacts as labeled AI evidence", async () => {
     await scriptFn("selectIntelligenceProvider")("p-1");
     const section = document.querySelector("#intelligence-detail .intelligence-agent-evidence") as HTMLElement;

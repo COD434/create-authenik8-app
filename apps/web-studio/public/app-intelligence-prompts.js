@@ -5,12 +5,22 @@
 // is fabricated. Helpers (intelligenceLabel, intelligenceDate) come from
 // app-intelligence.js, which loads first.
 
-function buildStudioPromptFromProvider(provider) {
+// The business problem is the user's own words, so it is labeled as a stated
+// requirement and kept separate from the sourced facts below it. An empty
+// problem adds nothing, which keeps the Builder-mode record path unchanged.
+function appendStatedProblem(lines, problem) {
+  const text = typeof problem === "string" ? problem.trim() : "";
+  if (text === "") return;
+  lines.push("", "Business problem (stated by you, not market evidence):", text);
+}
+
+function buildStudioPromptFromProvider(provider, problem) {
   const lines = [
     `Research-backed build brief: ${provider.name}`,
     "",
     `Category: ${intelligenceLabel(String(provider.category))}`,
   ];
+  appendStatedProblem(lines, problem);
   if (provider.website) lines.push(`Website: ${provider.website}`);
   if (provider.description) lines.push(`Description: ${provider.description}`);
   if (provider.opportunityClassification) lines.push(`Opportunity classification: ${provider.opportunityClassification}`);
@@ -46,12 +56,13 @@ function buildStudioPromptFromProvider(provider) {
   return lines.join("\n");
 }
 
-function buildImplementationPlanPrompt(provider) {
+function buildImplementationPlanPrompt(provider, problem) {
   const lines = [
     `Implementation plan brief: ${provider.name}`,
     "",
     `Category: ${intelligenceLabel(String(provider.category))}`,
   ];
+  appendStatedProblem(lines, problem);
   if (provider.opportunityClassification) lines.push(`Classification: ${provider.opportunityClassification} (evidence-labeled, not a guarantee)`);
   if (provider.opportunityScore !== null) lines.push(`Opportunity score: ${provider.opportunityScore}/100`);
   lines.push(`Source: ${provider.source.name}${provider.source.url ? ` (${provider.source.url})` : ""}`);

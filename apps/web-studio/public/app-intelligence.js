@@ -284,8 +284,15 @@ async function exportIntelligenceReport(providerId, providerName) {
   }
 }
 
-function prefillStudioFromProvider(provider) {
-  const prompt = buildStudioPromptFromProvider(provider);
+// The business problem the user typed in Business mode. Empty when they have
+// not described one. Callers label it as the user's own statement, never as
+// market evidence, so it can never be mistaken for a sourced observation.
+function statedBusinessProblem() {
+  return intelligenceProblemInput ? intelligenceProblemInput.value.trim() : "";
+}
+
+function prefillStudioFromProvider(provider, problem) {
+  const prompt = buildStudioPromptFromProvider(provider, problem);
   closeIntelligence();
   promptEl.value = prompt;
   promptEl.style.height = "auto";
@@ -320,8 +327,8 @@ function renderIntelligenceRecordHead(provider) {
     return btn;
   };
   actions.append(
-    mkBtn("Build in Studio", "btn-primary intelligence-build-btn", "Prefill the Studio composer with sourced context from this record", () => prefillStudioFromProvider(provider)),
-    mkBtn("Plan in Studio", "btn-secondary intelligence-build-btn", "Prefill a staged implementation plan with evidence labels and security boundaries", () => prefillComposerWithText(buildImplementationPlanPrompt(provider))),
+    mkBtn("Build in Studio", "btn-primary intelligence-build-btn", "Prefill the Studio composer with sourced context from this record", () => prefillStudioFromProvider(provider, statedBusinessProblem())),
+    mkBtn("Plan in Studio", "btn-secondary intelligence-build-btn", "Prefill a staged implementation plan with evidence labels and security boundaries", () => prefillComposerWithText(buildImplementationPlanPrompt(provider, statedBusinessProblem()))),
     mkBtn("Agent brief", "btn-secondary intelligence-build-btn", "Prefill a Market Intelligence Agent brief (AI interpretation must be labeled)", () => prefillComposerWithText(buildMarketIntelligenceAgentPrompt(provider))),
     mkBtn("Export handoff", "btn-secondary intelligence-build-btn", "Download a reviewed handoff package for an external runner (no remote execution, no secrets)", () => { void exportIntelligenceHandoff(provider.id, provider.name); }),
     mkBtn("View report", "btn-secondary intelligence-build-btn", "Show an evidence-backed report inline", () => { void viewIntelligenceReport(provider.id); }),

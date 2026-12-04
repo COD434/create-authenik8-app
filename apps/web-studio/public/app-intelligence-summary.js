@@ -42,11 +42,22 @@ function renderIntelligenceRecommendations(summary) {
     buildBtn.className = "btn-primary intelligence-mini-btn";
     buildBtn.textContent = "Build";
     buildBtn.addEventListener("click", () => {
+      const problem = statedBusinessProblem();
       void selectIntelligenceProvider(provider.id).then((detail) => {
-        prefillStudioFromProvider(detail ?? provider);
+        prefillStudioFromProvider(detail ?? provider, problem);
       });
     });
-    actions.append(inspectBtn, buildBtn);
+    const planBtn = document.createElement("button");
+    planBtn.type = "button";
+    planBtn.className = "btn-secondary intelligence-mini-btn";
+    planBtn.textContent = "Plan";
+    planBtn.addEventListener("click", () => {
+      const problem = statedBusinessProblem();
+      void selectIntelligenceProvider(provider.id).then((detail) => {
+        prefillComposerWithText(buildImplementationPlanPrompt(detail ?? provider, problem));
+      });
+    });
+    actions.append(inspectBtn, planBtn, buildBtn);
     card.appendChild(actions);
     list.appendChild(card);
   }

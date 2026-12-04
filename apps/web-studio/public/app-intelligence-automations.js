@@ -304,7 +304,7 @@ async function captureIntelligenceRecipe(event) {
 }
 
 function prefillComposerFromProblem(mode) {
-  const problem = intelligenceProblemInput ? intelligenceProblemInput.value.trim() : "";
+  const problem = statedBusinessProblem();
   if (problem === "") {
     setIntelligenceStatus("Describe the business problem first.", "error");
     return;
