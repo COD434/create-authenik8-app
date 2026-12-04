@@ -30,7 +30,7 @@
 - **Build-from-opportunity is prefill only.** Spec expects implementation plan, integration/credential identification, Authenik8 integration, tests, export/deploy prep. Current prefill is a start; deeper builder integration needs careful scoping.
 
 ### P4 Business Workspace
-- **No separate Business Workspace experience.** Spec wants business-focused discovery, NL problem description, recommendations, configuration/testing/activation/monitoring. Current: only Research dialog.
+- **No separate Business Workspace experience.** Spec wants business-focused discovery, NL problem description, recommendations, configuration/testing/activation/monitoring. Current: only Research dialog. **Partial:** Business/Builder mode switch, per-mode sidebar and palette entry points, problem description with Research/Build prefill, and recommendation cards with Inspect/Plan/Build are in place. The stated problem now flows into the build/plan brief, labeled as user input rather than evidence. Still open: configuration/testing/activation/monitoring stages beyond design-time lifecycle states.
 
 ### P5 Automation Library
 - **Recipes are MVP, not full spec library.** Missing: Use automation / Customise automation actions, business problem, intended users, required integrations/models/config, estimated operating costs, technical complexity, deployment requirements, verification status, version, creator/publisher. No template versioning/publishing/verification flow.
@@ -39,7 +39,7 @@
 - **Lifecycle missing.** Spec wants DRAFT→CONFIGURATION→TESTING→APPROVED→ACTIVE→MONITORING, credential management, permissions, execution logs, retry, usage tracking, deactivation, version management. Current: handoff export only (correctly no remote execution). Hosted execution remains out of safe MVP scope without major trust-boundary work.
 
 ### Cross-cutting
-- **Two experiences / navigation not implemented.** No Workspace/Intelligence/Build/Manage nav model; no Business/Builder mode adaptation.
+- **Two experiences / navigation not implemented.** No Workspace/Intelligence/Build/Manage nav model; no Business/Builder mode adaptation. **Partial:** Business/Builder mode adaptation and per-mode entry points are done (sidebar buttons, palette entries, mode-aware `openIntelligence`); a top-level Workspace/Intelligence/Build/Manage nav model is still open.
 - **Tenant/org entities missing.** Spec suggests User/Organisation/Workspace/Membership etc. Requires careful inspection before schema/auth changes; current Studio is local single-user desktop. **Inspection done:** see [market-intelligence-tenancy-inspection.md](./market-intelligence-tenancy-inspection.md) (research only; no schema/auth change).
 - **Market intelligence agent not implemented.** No dedicated research/classification/report agent. **Partial:** agent-run output can now be captured as sourced, labeled AI-kind evidence and cited in the provider report (ADR-0010, `agent_evidence`); the dedicated agent itself is still open.
 - **Security/audit gaps.** Source attribution exists; need clearer observed/calculated/AI/unverified labels, audit logging, secret redaction in exports/logs, untrusted-input handling.
@@ -49,7 +49,7 @@
 1. **Spec-aligned data model v4+ (ADR):** category taxonomy migration, richer provider/service fields, extensible categories, observation support, source/marketplace metadata; keep forward-only migrations and provenance.
 2. **Opportunity intelligence v2:** four spec classifications + explainable evidence factors + observed/calculated/AI labels + snapshot/history support.
 3. **Automation library v2:** template-like fields, verification status, version, Use/Customise actions, safer lifecycle states (design-time only unless explicitly approved).
-4. **Workspace UX:** Builder/Business entry points inside Studio, spec-aligned navigation, evidence/source display, opportunity-to-build flow improvements.
+4. **Workspace UX:** Builder/Business entry points inside Studio, spec-aligned navigation, evidence/source display, opportunity-to-build flow improvements. **Status:** entry points, evidence/source display (origin + source URL on record, service, history, and recommendation rows), and opportunity-to-build flow (Plan/Build actions carrying the stated problem) done; top-level spec nav model still open.
 5. **Agent/reporting:** structured evidence-backed reports and build planning, clearly labeled AI interpretation.
 6. **Execution lifecycle design (ADR first):** design-only/config/test states before any active execution; no hosted remote execution without separate trust-boundary approval. **Status:** ADR-0009 drafted (design-only; no runtime execution enabled).
 
