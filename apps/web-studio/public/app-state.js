@@ -74,6 +74,7 @@ const subagentsOverlay = document.getElementById("subagents-overlay");
 const intelligenceOverlay = document.getElementById("intelligence-overlay");
 const intelligenceModal = intelligenceOverlay.querySelector(".intelligence-modal");
 const intelligenceBtn = document.getElementById("intelligence-btn");
+const intelligenceBusinessBtn = document.getElementById("intelligence-business-btn");
 const intelligenceClose = document.getElementById("intelligence-close");
 let intelligenceOpener = null;
 const aiIntegrationOverlay = document.getElementById("ai-integration-overlay");

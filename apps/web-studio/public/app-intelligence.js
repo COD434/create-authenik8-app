@@ -746,7 +746,8 @@ async function recordIntelligenceObservation(event) {
   }
 }
 
-function openIntelligence(opener) {
+function openIntelligence(opener, mode) {
+  if (mode !== undefined) setIntelligenceMode(mode);
   if (!intelligenceOverlay.hidden) {
     intelligenceClose.focus();
     return;

@@ -520,4 +520,25 @@ describe("Market intelligence dialog", () => {
     expect(body.dataset.mode).toBe("builder");
     expect(business.hidden).toBe(true);
   });
+
+  it("opens straight into Business mode from its sidebar entry point", () => {
+    const opener = document.getElementById("intelligence-business-btn") as HTMLButtonElement;
+    opener.click();
+
+    const body = document.getElementById("intelligence-body") as HTMLElement;
+    const business = document.getElementById("intelligence-business") as HTMLElement;
+    const businessBtn = document.getElementById("intelligence-mode-business") as HTMLButtonElement;
+    expect(body.dataset.mode).toBe("business");
+    expect(business.hidden).toBe(false);
+    expect(businessBtn.getAttribute("aria-checked")).toBe("true");
+    expect(document.activeElement?.id).toBe("intelligence-close");
+
+    scriptFn("closeIntelligence")();
+    // The Builder entry point must not inherit the Business selection.
+    (document.getElementById("intelligence-btn") as HTMLButtonElement).click();
+    expect(body.dataset.mode).toBe("builder");
+    expect(business.hidden).toBe(true);
+    scriptFn("closeIntelligence")();
+    scriptFn("setIntelligenceMode")("builder");
+  });
 });

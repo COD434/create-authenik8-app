@@ -66,6 +66,10 @@ describe("static UI and auth boundary", () => {
     // copy must keep the "no scraping, source required" contract visible.
     expect(html).toContain('id="intelligence-btn"');
     expect(html).toContain('id="intelligence-overlay"');
+    // Each workspace mode has its own sidebar entry point so a business user
+    // never lands in the Builder record browser first.
+    expect(html).toContain('id="intelligence-business-btn"');
+    expect(html).toContain("Business workspace");
     expect(html).toContain("Studio does not scrape");
     expect(html).toContain("a record without a source is not saved");
     expect(html).toContain("Record an observation");
@@ -144,6 +148,9 @@ describe("static UI and auth boundary", () => {
     expect(appSource).toContain("/api/intelligence/categories");
     expect(appSource).toContain("openIntelligence");
     expect(appSource).toContain("closeIntelligence");
+    // Both entry points are wired: the palette can open either mode directly.
+    expect(appSource).toContain('paletteBusinessWorkspaceEntry');
+    expect(appSource).toContain('openIntelligence(intelligenceBusinessBtn, "business")');
     expect(appSource).toContain("Captured by hand");
     expect(appSource).toContain("/api/integrations");
     expect(appSource).toContain("/api/deploy/");

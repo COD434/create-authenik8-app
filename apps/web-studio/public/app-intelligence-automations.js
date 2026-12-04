@@ -327,7 +327,8 @@ if (intelligenceModeBuilder) intelligenceModeBuilder.addEventListener("click", (
 if (intelligenceProblemResearch) intelligenceProblemResearch.addEventListener("click", () => prefillComposerFromProblem("research"));
 if (intelligenceProblemBuild) intelligenceProblemBuild.addEventListener("click", () => prefillComposerFromProblem("build"));
 
-intelligenceBtn.addEventListener("click", () => openIntelligence(intelligenceBtn));
+intelligenceBtn.addEventListener("click", () => openIntelligence(intelligenceBtn, "builder"));
+if (intelligenceBusinessBtn) intelligenceBusinessBtn.addEventListener("click", () => openIntelligence(intelligenceBusinessBtn, "business"));
 intelligenceClose.addEventListener("click", closeIntelligence);
 intelligenceOverlay.addEventListener("mousedown", (event) => {
   if (event.target === intelligenceOverlay) closeIntelligence();
