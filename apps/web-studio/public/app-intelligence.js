@@ -108,6 +108,22 @@ function intelligenceElement(tag, className, text) {
   return element;
 }
 
+// One line of provenance for any captured record: the source name, whether
+// it was captured by hand or from a permitted feed, and the source URL as a
+// link when it is a real http(s) address. Shared by the record, service, and
+// history views so every fact shows where it came from the same way.
+function intelligenceProvenanceLine(source, prefix) {
+  const line = document.createElement("p");
+  line.className = "intelligence-source-line";
+  const origin = source.kind === "manual" ? "Captured by hand" : "Permitted feed";
+  line.textContent = prefix ? `${prefix} ${source.name} (${origin})` : `${source.name} (${origin})`;
+  if (source.url) {
+    line.appendChild(document.createTextNode(" "));
+    line.appendChild(intelligenceLink(source.url));
+  }
+  return line;
+}
+
 function intelligenceRow(container, label, value) {
   container.appendChild(intelligenceElement("dt", "", label));
   const detail = document.createElement("dd");
@@ -462,7 +478,7 @@ function renderIntelligenceServices(services) {
     entry.appendChild(serviceHead);
     if (service.description) entry.appendChild(intelligenceElement("p", "intelligence-desc", service.description));
     if (service.priceNote) entry.appendChild(intelligenceElement("p", "intelligence-price", service.priceNote));
-    entry.appendChild(intelligenceElement("p", "intelligence-source-line", `Source: ${service.source.name}`));
+    entry.appendChild(intelligenceProvenanceLine(service.source, "Source:"));
     list.appendChild(entry);
   }
   intelligenceDetail.appendChild(list);
@@ -479,7 +495,16 @@ function renderIntelligenceHistory(observations) {
     head.appendChild(intelligenceElement("span", "intelligence-history-value", `${entry.field}: ${entry.value}`));
     head.appendChild(intelligenceElement("span", "intelligence-chip", "observed"));
     item.appendChild(head);
-    item.appendChild(intelligenceElement("span", "intelligence-history-meta", `${intelligenceDate(entry.observedAt)} · ${entry.source.name}`));
+    const meta = document.createElement("span");
+    meta.className = "intelligence-history-meta";
+    meta.textContent = `${intelligenceDate(entry.observedAt)} · `;
+    const origin = entry.source.kind === "manual" ? "Captured by hand" : "Permitted feed";
+    meta.appendChild(document.createTextNode(`${entry.source.name} (${origin})`));
+    if (entry.source.url) {
+      meta.appendChild(document.createTextNode(" "));
+      meta.appendChild(intelligenceLink(entry.source.url));
+    }
+    item.appendChild(meta);
     history.appendChild(item);
   }
   intelligenceDetail.appendChild(history);
@@ -499,97 +524,6 @@ function renderIntelligenceDetail(provider) {
   renderIntelligenceHistory(provider.observations);
   renderIntelligenceAgentEvidence(provider);
   intelligenceObservation.hidden = false;
-}
-
-function renderIntelligenceRecommendations(summary) {
-  if (!intelligenceRecommendations) return;
-  intelligenceRecommendations.textContent = "";
-  const top = Array.isArray(summary?.topOpportunities) ? summary.topOpportunities.slice(0, 3) : [];
-  if (top.length === 0) return;
-  intelligenceRecommendations.appendChild(intelligenceElement("h4", "intelligence-section-title", "Recommended opportunities"));
-  const list = document.createElement("div");
-  list.className = "intelligence-recommendation-list";
-  for (const provider of top) {
-    const card = document.createElement("div");
-    card.className = "intelligence-recommendation";
-    const head = document.createElement("div");
-    head.className = "intelligence-service-head";
-    head.appendChild(intelligenceElement("span", "intelligence-service-name", provider.name));
-    const meta = [];
-    if (provider.opportunityClassification) meta.push(provider.opportunityClassification);
-    if (typeof provider.opportunityScore === "number") meta.push(`score ${provider.opportunityScore}`);
-    if (meta.length > 0) head.appendChild(intelligenceElement("span", "intelligence-chip", meta.join(" · ")));
-    card.appendChild(head);
-    card.appendChild(intelligenceElement("p", "intelligence-source-line", `Sourced: ${provider.source?.name ?? "Unknown source"} · ${intelligenceLabel(String(provider.category))}`));
-    const actions = document.createElement("div");
-    actions.className = "intelligence-recipe-actions";
-    const inspectBtn = document.createElement("button");
-    inspectBtn.type = "button";
-    inspectBtn.className = "btn-secondary intelligence-mini-btn";
-    inspectBtn.textContent = "Inspect";
-    inspectBtn.addEventListener("click", () => {
-      setIntelligenceMode("builder");
-      void selectIntelligenceProvider(provider.id);
-    });
-    const buildBtn = document.createElement("button");
-    buildBtn.type = "button";
-    buildBtn.className = "btn-primary intelligence-mini-btn";
-    buildBtn.textContent = "Build";
-    buildBtn.addEventListener("click", () => {
-      void selectIntelligenceProvider(provider.id).then((detail) => {
-        prefillStudioFromProvider(detail ?? provider);
-      });
-    });
-    actions.append(inspectBtn, buildBtn);
-    card.appendChild(actions);
-    list.appendChild(card);
-  }
-  intelligenceRecommendations.appendChild(list);
-}
-
-function renderIntelligenceSummary(summary) {
-  intelligenceSummaryBody.textContent = "";
-  if (!summary) {
-    if (intelligenceRecommendations) intelligenceRecommendations.textContent = "";
-    intelligenceSummaryBody.appendChild(intelligenceElement("p", "intelligence-empty", "Summary unavailable."));
-    return;
-  }
-  const stats = document.createElement("div");
-  stats.className = "intelligence-stats";
-  const items = [
-    ["Providers", String(summary.providerCount)],
-    ["Services", String(summary.serviceCount)],
-    ["Scored", String(summary.scoredCount)],
-    ["Avg score", summary.averageScore === null ? "—" : String(summary.averageScore)],
-  ];
-  for (const [label, value] of items) {
-    const card = document.createElement("div");
-    card.className = "intelligence-stat";
-    card.appendChild(intelligenceElement("span", "intelligence-stat-value", value));
-    card.appendChild(intelligenceElement("span", "intelligence-stat-label", label));
-    stats.appendChild(card);
-  }
-  intelligenceSummaryBody.appendChild(stats);
-
-  if (Array.isArray(summary.byStatus) && summary.byStatus.length > 0) {
-    const statusLine = document.createElement("p");
-    statusLine.className = "intelligence-summary-line";
-    statusLine.textContent = `Status: ${summary.byStatus.map((entry) => `${intelligenceLabel(String(entry.status))} ${entry.count}`).join(" · ")}`;
-    intelligenceSummaryBody.appendChild(statusLine);
-  }
-  if (Array.isArray(summary.topOpportunities) && summary.topOpportunities.length > 0) {
-    intelligenceSummaryBody.appendChild(intelligenceElement("p", "intelligence-summary-line", `Top opportunities: ${summary.topOpportunities.map((p) => `${p.name} (${p.opportunityScore}${p.opportunityClassification ? `, ${p.opportunityClassification}` : ""})`).join(", ")}`));
-  }
-  renderIntelligenceRecommendations(summary);
-}
-
-async function refreshIntelligenceSummary() {
-  try {
-    const body = await intelligenceRequest("/api/intelligence/summary");
-    renderIntelligenceSummary(body.summary);
-  } catch (error) {
-    setIntelligenceStatus(error.message, "error");
-  }
 }
 
 function intelligenceCategoryEntry(category) {

@@ -14,7 +14,7 @@ import { DEFAULT_MARKET_CATEGORIES } from "../src/intelligence/types.js";
 // provenance, capture validation, and Escape dismissal.
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
-const SCRIPTS = ["app-state.js", "app-ui.js", "app-markdown.js", "app-template.js", "app-agent.js", "app-intelligence.js", "app-intelligence-prompts.js", "app-intelligence-agent-evidence.js", "app-intelligence-automations.js"];
+const SCRIPTS = ["app-state.js", "app-ui.js", "app-markdown.js", "app-template.js", "app-agent.js", "app-intelligence.js", "app-intelligence-prompts.js", "app-intelligence-agent-evidence.js", "app-intelligence-summary.js", "app-intelligence-automations.js"];
 
 type FetchResponse = { ok: boolean; status: number; json: () => Promise<unknown> };
 type FetchInit = { method?: string; body?: string } | undefined;
@@ -342,6 +342,29 @@ describe("Market intelligence dialog", () => {
     const link = detail.querySelector("a") as HTMLAnchorElement | null;
     expect(link?.href).toContain("https://stripe.com");
     expect(link?.rel).toContain("noopener");
+  });
+
+  it("shows origin and source URL on every service and history row", async () => {
+    await scriptFn("selectIntelligenceProvider")("p-1");
+    const detail = document.getElementById("intelligence-detail") as HTMLElement;
+
+    const serviceLine = [...detail.querySelectorAll(".intelligence-services .intelligence-source-line")]
+      .find((line) => line.textContent?.includes("Payments API") || line.textContent?.includes("Source:")) as HTMLElement;
+    expect(serviceLine.textContent).toContain("Source: Vendor site (Captured by hand)");
+    const serviceLink = serviceLine.querySelector("a") as HTMLAnchorElement | null;
+    expect(serviceLink?.href).toContain("https://stripe.com/pricing");
+    expect(serviceLink?.rel).toContain("noreferrer");
+
+    // The website observation came from the Changelog source, which has no
+    // URL; it still names its origin rather than inventing a link.
+    const historyItems = [...detail.querySelectorAll(".intelligence-history li")];
+    expect(historyItems).toHaveLength(2);
+    const changelogRow = historyItems.find((row) => row.textContent?.includes("website:")) as HTMLElement;
+    expect(changelogRow.textContent).toContain("Changelog (Captured by hand)");
+    expect(changelogRow.querySelector("a")).toBeNull();
+    const categoryRow = historyItems.find((row) => row.textContent?.includes("category:")) as HTMLElement;
+    expect(categoryRow.textContent).toContain("Vendor site (Captured by hand)");
+    expect((categoryRow.querySelector("a") as HTMLAnchorElement).href).toContain("https://stripe.com/pricing");
   });
 
   it("refuses a capture with no source before any request is sent", async () => {
