@@ -263,3 +263,48 @@ describe("canon_audit tool", () => {
     expect(outcome.result).toContain("escapes the project sandbox");
   });
 });
+
+describe("scaffold_web_ui tool", () => {
+  it("creates a tokenized index.html and styles.css starter", async () => {
+    const outcome = await executeTool("scaffold_web_ui", JSON.stringify({ name: "Acme" }), sandbox);
+    expect(outcome.ok).toBe(true);
+    expect(outcome.result).toContain("created:");
+    expect(outcome.result).toContain("index.html");
+    expect(outcome.result).toContain("styles.css");
+    const html = await readFile(path.join(sandbox, "index.html"), "utf8");
+    const css = await readFile(path.join(sandbox, "styles.css"), "utf8");
+    expect(html).toContain("<title>Acme</title>");
+    expect(html).toContain('href="./styles.css"');
+    expect(html).toContain("class=\"hero");
+    expect(css).toContain("--accent");
+    expect(css).toContain(":focus-visible");
+  });
+
+  it("does not overwrite existing files unless forced", async () => {
+    await writeFile(path.join(sandbox, "index.html"), "<!doctype html><title>Mine</title>", "utf8");
+    const outcome = await executeTool("scaffold_web_ui", "{}", sandbox);
+    expect(outcome.ok).toBe(true);
+    expect(outcome.result).toContain("skipped existing");
+    const html = await readFile(path.join(sandbox, "index.html"), "utf8");
+    expect(html).toContain("Mine");
+    const cssExists = await readFile(path.join(sandbox, "styles.css"), "utf8").then(() => true).catch(() => false);
+    expect(cssExists).toBe(true);
+  });
+
+  it("refuses paths outside the sandbox", async () => {
+    const outcome = await executeTool("scaffold_web_ui", JSON.stringify({ path: "../../outside" }), sandbox);
+    expect(outcome.ok).toBe(false);
+    expect(outcome.result).toContain("escapes the project sandbox");
+  });
+
+  it("scaffolds the dashboard variant when requested", async () => {
+    const outcome = await executeTool("scaffold_web_ui", JSON.stringify({ path: "dash", name: "Acme", variant: "dashboard" }), sandbox);
+    expect(outcome.ok).toBe(true);
+    const html = await readFile(path.join(sandbox, "dash", "index.html"), "utf8");
+    const css = await readFile(path.join(sandbox, "dash", "styles.css"), "utf8");
+    expect(html).toContain("app-shell");
+    expect(html).toContain("Welcome back");
+    expect(css).toContain(".app-shell");
+    expect(css).toContain(".data-table");
+  });
+});

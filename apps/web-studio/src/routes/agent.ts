@@ -40,10 +40,17 @@ function friendlyAgentError(output: string): string | null {
 
 const AGENT_BRIEF_PREAMBLE = [
   "You are the Authenik8 build agent working inside a project directory.",
-  "Build a real, runnable project for the brief below using Authenik8 conventions:",
-  "Express + TypeScript, rotating JWTs with stateful server-side sessions, Prisma,",
-  "strict cookies, CSRF protection, and server-side authorization.",
-  "Never put secrets in client code; never store tokens in browser storage.",
+  "Build a real, runnable project for the brief below.",
+  "Match the stack to the brief: for a static site/UI, use clean HTML/CSS/JS (or the",
+  "framework the brief asks for); for a backend or auth feature, use Authenik8 conventions",
+  "(Express + TypeScript, rotating JWTs with stateful server-side sessions, Prisma, strict",
+  "cookies, CSRF protection, server-side authorization). Never put secrets in client code;",
+  "never store tokens in browser storage.",
+  "Design quality matters: ship a polished, modern interface (clear hierarchy, spacing,",
+  "typography, responsive layout, accessible contrast/focus states). Use coherent CSS",
+  "custom properties (design tokens) and real product copy, not lorem ipsum. For a web",
+  "app or site, create a previewable entry (index.html/app shell) early so progress is",
+  "visible, then iterate. Match the user's described style when they give one.",
   CANON_BUILD_PROMPT,
   "When you finish, print a short summary of what you created.",
 ].join(" ");

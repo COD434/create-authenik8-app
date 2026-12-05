@@ -48,6 +48,12 @@ const canonAuditArgsSchema = z.object({
   path: z.string().max(200).optional(),
   strict: z.boolean().optional(),
 });
+const scaffoldArgsSchema = z.object({
+  path: z.string().max(200).optional(),
+  name: z.string().max(80).optional(),
+  force: z.boolean().optional(),
+  variant: z.enum(["landing", "dashboard"]).optional(),
+});
 
 export const toolDefinitions: ToolDefinition[] = [
   {
@@ -79,6 +85,20 @@ export const toolDefinitions: ToolDefinition[] = [
         content: { type: "string", description: "Full file contents (UTF-8 text)." },
       },
       required: ["path", "content"],
+    },
+  },
+  {
+    name: "scaffold_web_ui",
+    description:
+      "Create a polished, previewable static web UI starter (index.html + styles.css) with Authenik8-style design tokens (CSS custom properties), responsive layout, and accessible focus states. Use for a new web app/site before adding features. Does not overwrite existing files unless force is true.",
+    parameters: {
+      type: "object",
+      properties: {
+        path: { type: "string", description: "Directory to scaffold relative to the project root; defaults to '.'." },
+        name: { type: "string", description: "App/site name to place in the shell (optional)." },
+        force: { type: "boolean", description: "Overwrite existing index.html/styles.css (default false)." },
+        variant: { type: "string", description: "Starter layout: 'landing' (marketing/site) or 'dashboard' (app UI). Defaults to 'landing'." },
+      },
     },
   },
   {
@@ -227,6 +247,344 @@ async function writeFileHandler(args: unknown, sandboxRoot: string): Promise<Too
   return { ok: true, result: `wrote ${parsed.path} (${Buffer.byteLength(parsed.content, "utf8")} bytes)` };
 }
 
+const STARTER_DASHBOARD_HTML = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{{APP_NAME}}</title>
+  <meta name="description" content="{{APP_NAME}} — built with Authenik8." />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="app-body">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-name">{{APP_NAME}}</span>
+      </div>
+      <nav class="side-nav" aria-label="Primary">
+        <a class="side-link is-active" href="#">Overview</a>
+        <a class="side-link" href="#">Projects</a>
+        <a class="side-link" href="#">Activity</a>
+        <a class="side-link" href="#">Settings</a>
+      </nav>
+      <div class="sidebar-foot">
+        <p class="sidebar-label">Workspace</p>
+        <p class="sidebar-value">Authenik8 Studio</p>
+      </div>
+    </aside>
+    <div class="app-main">
+      <header class="app-topbar">
+        <div>
+          <p class="eyebrow">Overview</p>
+          <h1 class="app-title">Welcome back</h1>
+        </div>
+        <div class="actions">
+          <button class="btn btn-ghost" type="button">Export</button>
+          <button class="btn" type="button">New item</button>
+        </div>
+      </header>
+      <main id="main" class="app-content">
+        <section class="stats" aria-label="Key metrics">
+          <article class="stat-card"><p class="metric-label">Active projects</p><p class="stat-value">12</p><p class="stat-note">3 updated today</p></article>
+          <article class="stat-card"><p class="metric-label">Tasks done</p><p class="stat-value">48</p><p class="stat-note">+18% this week</p></article>
+          <article class="stat-card"><p class="metric-label">Health</p><p class="stat-value">Good</p><p class="stat-note">No blockers</p></article>
+        </section>
+        <section class="panel-card">
+          <div class="panel-top"><span class="panel-title">Recent activity</span><span class="meta">Live</span></div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Item</th><th>Status</th><th>Owner</th><th>Updated</th></tr></thead>
+              <tbody>
+                <tr><td>Project shell</td><td><span class="pill pill-ok">Ready</span></td><td>You</td><td>Just now</td></tr>
+                <tr><td>Design tokens</td><td><span class="pill pill-ok">Ready</span></td><td>You</td><td>Today</td></tr>
+                <tr><td>First feature</td><td><span class="pill">Planned</span></td><td>You</td><td>Next</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+</body>
+</html>
+`;
+
+const STARTER_INDEX_HTML = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{{APP_NAME}}</title>
+  <meta name="description" content="{{APP_NAME}} — built with Authenik8." />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-name">{{APP_NAME}}</span>
+      </div>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#about">About</a>
+        <a class="btn btn-small" href="#get-started">Get started</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow">Built with Authenik8</p>
+          <h1>Make something people actually want to use.</h1>
+          <p class="lede">A clean, modern starting point with design tokens, responsive layout, and accessible defaults. Replace this copy with your real product story.</p>
+          <div class="actions">
+            <a class="btn" id="get-started" href="#features">Explore features</a>
+            <a class="btn btn-ghost" href="#about">Learn more</a>
+          </div>
+          <p class="meta">Preview updates as you build.</p>
+        </div>
+        <div class="hero-panel" aria-label="Product preview">
+          <div class="panel-card">
+            <div class="panel-top">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              <span class="panel-title">Live preview</span>
+            </div>
+            <div class="panel-body">
+              <div class="metric">
+                <span class="metric-label">Status</span>
+                <span class="metric-value">Ready to build</span>
+              </div>
+              <div class="metric">
+                <span class="metric-label">Design</span>
+                <span class="metric-value">Token-based</span>
+              </div>
+              <div class="progress" role="img" aria-label="Build progress">
+                <span class="progress-bar" style="width: 72%"></span>
+              </div>
+              <p class="panel-note">Ship the interface. Keep the foundation solid.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">Features</p>
+          <h2>Designed to feel finished from the start.</h2>
+          <p class="section-lede">Swap these cards for the real value your app delivers.</p>
+        </div>
+        <div class="cards">
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">✦</div>
+            <h3>Clear hierarchy</h3>
+            <p>Type, spacing, and color work together so the important thing is obvious.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">◈</div>
+            <h3>Responsive by default</h3>
+            <p>Layouts adapt from phone to desktop without breaking the experience.</p>
+          </article>
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">⬡</div>
+            <h3>Accessible basics</h3>
+            <p>Contrast, focus states, labels, and semantics are built in from the start.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-muted" id="about">
+      <div class="container about">
+        <div>
+          <p class="eyebrow">About</p>
+          <h2>Tell the real story.</h2>
+        </div>
+        <p class="about-copy">Replace this section with what the product does, who it is for, and why it matters. Real copy beats placeholder text every time.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-row">
+      <span>{{APP_NAME}}</span>
+      <span class="footer-muted">Made in Authenik8 Studio</span>
+    </div>
+  </footer>
+</body>
+</html>
+`;
+
+function starterIndexHtml(appName: string, variant: "landing" | "dashboard"): string {
+  const safe = appName.replace(/[<>&"]/g, (ch) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[ch] ?? ch));
+  const template = variant === "dashboard" ? STARTER_DASHBOARD_HTML : STARTER_INDEX_HTML;
+  return template.replaceAll("{{APP_NAME}}", safe);
+}
+
+const STARTER_STYLES = `/* Authenik8 starter design tokens */
+:root {
+  --bg: #0b0f14;
+  --bg-elevated: #121826;
+  --surface: #151c2c;
+  --surface-2: #1a2335;
+  --text: #e8edf5;
+  --muted: #9aa7b8;
+  --line: #26324a;
+  --accent: #5ee2a0;
+  --accent-ink: #072315;
+  --radius: 14px;
+  --radius-sm: 10px;
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  --font: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+  --max: 1120px;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; font-family: var(--font); line-height: 1.6; color: var(--text); background: radial-gradient(1200px 500px at 20% -10%, #18304a 0%, transparent 60%), var(--bg); }
+img, svg { display: block; max-width: 100%; }
+a { color: inherit; text-decoration: none; }
+p, h1, h2, h3 { margin: 0; }
+h1 { font-size: clamp(2rem, 5vw, 3.6rem); line-height: 1.1; letter-spacing: -0.02em; }
+h2 { font-size: clamp(1.5rem, 3vw, 2.2rem); line-height: 1.2; letter-spacing: -0.01em; }
+h3 { font-size: 1.1rem; line-height: 1.3; }
+.container { width: min(var(--max), calc(100% - 48px)); margin: 0 auto; }
+.skip-link { position: absolute; left: -9999px; top: 8px; background: var(--accent); color: var(--accent-ink); padding: 10px 14px; border-radius: 8px; z-index: 100; }
+.skip-link:focus { left: 8px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.site-header { position: sticky; top: 0; backdrop-filter: blur(10px); background: rgba(11, 15, 20, 0.75); border-bottom: 1px solid rgba(255,255,255,0.06); z-index: 10; }
+.nav { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 72px; }
+.brand { display: inline-flex; align-items: center; gap: 12px; font-weight: 700; }
+.brand-mark { width: 14px; height: 14px; border-radius: 4px; background: linear-gradient(135deg, var(--accent), #7cc7ff); box-shadow: 0 0 0 6px rgba(94,226,160,0.1); }
+.nav-links { display: flex; align-items: center; gap: 20px; color: var(--muted); font-size: 0.95rem; }
+.nav-links a:hover { color: var(--text); }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 14px 22px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-weight: 700; border: 1px solid transparent; cursor: pointer; transition: transform 120ms ease, filter 120ms ease; }
+.btn:hover { filter: brightness(1.04); transform: translateY(-1px); }
+.btn:active { transform: translateY(0); }
+.btn-ghost { background: transparent; color: var(--text); border-color: var(--line); }
+.btn-ghost:hover { background: rgba(255,255,255,0.04); }
+.btn-small { padding: 10px 16px; }
+
+.hero { padding: 72px 0 40px; }
+.hero-grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 40px; align-items: center; }
+.eyebrow { color: var(--accent); font-size: 0.82rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 16px; }
+.lede { margin-top: 20px; color: var(--muted); font-size: 1.1rem; max-width: 58ch; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.meta { margin-top: 20px; color: var(--muted); font-size: 0.9rem; }
+
+.hero-panel { min-width: 0; }
+.panel-card { background: linear-gradient(180deg, var(--surface-2), var(--surface)); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+.panel-top { display: flex; align-items: center; gap: 8px; padding: 14px 18px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 0.85rem; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: #33415e; }
+.panel-title { margin-left: 8px; }
+.panel-body { padding: 24px; display: grid; gap: 16px; }
+.metric { display: flex; justify-content: space-between; gap: 16px; padding-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+.metric-label { color: var(--muted); }
+.metric-value { font-weight: 600; }
+.progress { height: 10px; background: #0d1422; border-radius: 999px; overflow: hidden; border: 1px solid var(--line); }
+.progress-bar { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), #7cc7ff); border-radius: 999px; }
+.panel-note { color: var(--muted); font-size: 0.92rem; }
+
+.section { padding: 64px 0; }
+.section-muted { background: rgba(255,255,255,0.02); border-top: 1px solid rgba(255,255,255,0.04); border-bottom: 1px solid rgba(255,255,255,0.04); }
+.section-head { max-width: 640px; margin-bottom: 32px; }
+.section-lede { margin-top: 14px; color: var(--muted); }
+.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+.card-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 10px; background: rgba(94,226,160,0.1); color: var(--accent); margin-bottom: 16px; font-size: 1.1rem; }
+.card p { margin-top: 10px; color: var(--muted); }
+
+.about { display: grid; grid-template-columns: 0.8fr 1.2fr; gap: 32px; align-items: start; }
+.about-copy { color: var(--muted); font-size: 1.05rem; max-width: 62ch; }
+.site-footer { padding: 28px 0 40px; color: var(--muted); font-size: 0.9rem; }
+.footer-row { display: flex; justify-content: space-between; gap: 16px; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 24px; }
+.footer-muted { color: #7f8da1; }
+
+@media (max-width: 900px) {
+  .hero-grid, .about { grid-template-columns: 1fr; }
+  .cards { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .nav { flex-wrap: wrap; padding: 14px 0; }
+  .nav-links { width: 100%; justify-content: space-between; flex-wrap: wrap; }
+  .hero { padding-top: 48px; }
+  .actions { flex-direction: column; align-items: flex-start; }
+  .footer-row { flex-direction: column; }
+}
+
+/* Dashboard variant */
+.app-body { min-height: 100vh; }
+.app-shell { display: grid; grid-template-columns: 260px minmax(0, 1fr); min-height: 100vh; }
+.sidebar { padding: 28px 20px; border-right: 1px solid var(--line); background: rgba(10, 14, 20, 0.7); display: flex; flex-direction: column; gap: 28px; }
+.side-nav { display: grid; gap: 6px; }
+.side-link { padding: 10px 12px; border-radius: 10px; color: var(--muted); }
+.side-link:hover { color: var(--text); background: rgba(255,255,255,0.04); }
+.side-link.is-active { color: var(--text); background: rgba(94,226,160,0.1); border: 1px solid rgba(94,226,160,0.18); }
+.sidebar-foot { margin-top: auto; padding-top: 20px; border-top: 1px solid rgba(255,255,255,0.06); }
+.sidebar-label { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; }
+.sidebar-value { margin-top: 6px; font-weight: 600; }
+.app-main { min-width: 0; }
+.app-topbar { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; padding: 32px 32px 0; }
+.app-title { margin-top: 6px; font-size: clamp(1.8rem, 3vw, 2.6rem); }
+.app-content { padding: 28px 32px 40px; display: grid; gap: 24px; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.stat-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
+.stat-value { margin-top: 8px; font-size: 1.8rem; font-weight: 700; }
+.stat-note { margin-top: 6px; color: var(--muted); font-size: 0.9rem; }
+.table-wrap { overflow-x: auto; }
+.data-table { width: 100%; border-collapse: collapse; }
+.data-table th, .data-table td { padding: 14px 18px; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 0.94rem; }
+.data-table th { color: var(--muted); font-weight: 600; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.06em; }
+.data-table tr:last-child td { border-bottom: 0; }
+.pill { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,0.06); color: var(--muted); font-size: 0.8rem; font-weight: 600; }
+.pill-ok { background: rgba(94,226,160,0.12); color: var(--accent); }
+@media (max-width: 900px) {
+  .app-shell { grid-template-columns: 1fr; }
+  .sidebar { border-right: 0; border-bottom: 1px solid var(--line); }
+  .stats { grid-template-columns: 1fr; }
+  .app-topbar { flex-direction: column; padding: 24px 20px 0; }
+  .app-content { padding: 24px 20px 32px; }
+}
+`;
+
+async function scaffoldWebUiHandler(args: unknown, sandboxRoot: string): Promise<ToolOutcome> {
+  const parsed = scaffoldArgsSchema.parse(args ?? {});
+  const requested = parsed.path === undefined || parsed.path.trim() === "" ? "." : parsed.path.trim();
+  const dir = requested === "." ? sandboxRoot : resolveInsideSandbox(sandboxRoot, requested);
+  if (dir === null) return { ok: false, result: "Error: path escapes the project sandbox." };
+  const appName = (parsed.name ?? "New App").trim() || "New App";
+  const force = parsed.force === true;
+  const variant = parsed.variant === "dashboard" ? "dashboard" : "landing";
+  await mkdir(dir, { recursive: true });
+
+  const files: Array<{ file: string; label: string; content: string }> = [
+    { file: path.join(dir, "index.html"), label: "index.html", content: starterIndexHtml(appName, variant) },
+    { file: path.join(dir, "styles.css"), label: "styles.css", content: STARTER_STYLES },
+  ];
+
+  const created: string[] = [];
+  const skipped: string[] = [];
+  for (const entry of files) {
+    const exists = await readFile(entry.file, "utf8").then(() => true).catch(() => false);
+    if (exists && !force) { skipped.push(entry.label); continue; }
+    await writeFile(entry.file, entry.content, "utf8");
+    created.push(entry.label);
+  }
+  const parts = [];
+  if (created.length > 0) parts.push(`created: ${created.join(", ")}`);
+  if (skipped.length > 0) parts.push(`skipped existing (use force:true to overwrite): ${skipped.join(", ")}`);
+  return { ok: true, result: truncate(parts.join("\n") || "nothing to do") };
+}
+
 async function designAuditHandler(args: unknown, sandboxRoot: string): Promise<ToolOutcome> {
   const parsed = auditArgsSchema.parse(args ?? {});
   const requested = parsed.path === undefined || parsed.path.trim() === "" ? "design" : parsed.path;
@@ -254,6 +612,7 @@ const toolHandlers: Record<string, ToolHandler> = {
   list_files: listFilesHandler,
   read_file: readFileHandler,
   write_file: writeFileHandler,
+  scaffold_web_ui: scaffoldWebUiHandler,
   design_audit: designAuditHandler,
   canon_audit: canonAuditHandler,
 };
