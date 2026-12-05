@@ -101,6 +101,23 @@ describe("servePreview proxy", () => {
     }
   });
 
+  it("returns a branded placeholder when no preview file exists", async () => {
+    const server = http.createServer((req, res) => {
+      const url = new URL(req.url ?? "/", "http://localhost");
+      servePreview(sandbox, url, req, res, null);
+    });
+    const port = await listen(server);
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/preview/`);
+      expect(res.status).toBe(404);
+      const text = await res.text();
+      expect(text).toContain("Your preview will appear here.");
+      expect(text).toContain("Authenik8 Studio");
+    } finally {
+      await close(server);
+    }
+  });
+
   it("falls back to a one-level subdir index.html when root is missing", async () => {
     const { writeFile, mkdir } = await import("node:fs/promises");
     await mkdir(path.join(sandbox, "myapp"), { recursive: true });

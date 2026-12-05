@@ -41,7 +41,7 @@ async function checkPreviewReady() {
     const ct = (res.headers.get("content-type") || "").toLowerCase();
     if (ct.includes("text/html")) {
       const text = await res.text();
-      if (text.includes("Nothing here yet - ask the assistant to build it.")) {
+      if (text.includes("Your preview will appear here.") || text.includes("Nothing here yet - ask the assistant to build it.")) {
         if (previewBuildStatus && previewBuildStatus.textContent === "Updating preview…") return false;
         setPreviewBuildStatus("Waiting for first build…");
         return false;

@@ -27,11 +27,24 @@ const PREVIEW_CONTENT_TYPES: Record<string, string> = {
 
 function previewNotFound(res: ServerResponse): void {
   res.writeHead(404, { "content-type": "text/html; charset=utf-8" });
-  res.end(
-    "<!doctype html><meta charset='utf-8'><body style=\"font-family:system-ui;background:#0b0e14;"
-    + "color:#8b94a7;display:grid;place-items:center;height:100vh;margin:0\">"
-    + "<p>Nothing here yet - ask the assistant to build it.</p></body>",
-  );
+  res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Preview</title>
+<style>
+  :root{--bg:#0b0f14;--surface:#121826;--text:#e8edf5;--muted:#9aa7b8;--line:#26324a;--accent:#5ee2a0;--font:ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}
+  *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:32px;background:radial-gradient(900px 420px at 20% -10%,#18304a 0%,transparent 60%),var(--bg);color:var(--text);font-family:var(--font)}
+  .card{max-width:520px;width:100%;padding:28px 28px 24px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(180deg,#1a2335,var(--surface));box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  .eyebrow{margin:0 0 12px;color:var(--accent);font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+  h1{margin:0;font-size:28px;line-height:1.2;letter-spacing:-.01em}
+  p{margin:12px 0 0;color:var(--muted);line-height:1.6}
+  .dots{display:flex;gap:8px;margin-top:20px}.dots span{width:8px;height:8px;border-radius:50%;background:var(--accent);opacity:.25;animation:pulse 1.2s ease-in-out infinite}.dots span:nth-child(2){animation-delay:.2s}.dots span:nth-child(3){animation-delay:.4s}
+  @keyframes pulse{0%,100%{opacity:.25;transform:scale(.9)}50%{opacity:1;transform:scale(1)}}
+</style>
+<body><div class="card" role="status" aria-live="polite">
+  <p class="eyebrow">Authenik8 Studio</p>
+  <h1>Your preview will appear here.</h1>
+  <p>Ask the assistant to build something. The first page will show up automatically as it's created.</p>
+  <div class="dots" aria-hidden="true"><span></span><span></span><span></span></div>
+</div></body>`);
 }
 
 const HOP_BY_HOP = new Set([
