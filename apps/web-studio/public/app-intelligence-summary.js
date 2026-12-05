@@ -5,6 +5,60 @@
 // Rendering is textContent-only; helpers and element refs come from
 // app-intelligence.js, which loads first.
 
+function buildRecommendationAction(text, cls, title, onClick) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = cls;
+  button.textContent = text;
+  button.title = title;
+  button.addEventListener("click", onClick);
+  return button;
+}
+
+function buildRecommendationCard(provider) {
+  const card = document.createElement("div");
+  card.className = "intelligence-recommendation";
+  const head = document.createElement("div");
+  head.className = "intelligence-service-head";
+  head.appendChild(intelligenceElement("span", "intelligence-service-name", provider.name));
+  const meta = [];
+  if (provider.opportunityClassification) meta.push(provider.opportunityClassification);
+  if (typeof provider.opportunityScore === "number") meta.push(`score ${provider.opportunityScore}`);
+  if (meta.length > 0) head.appendChild(intelligenceElement("span", "intelligence-chip", meta.join(" · ")));
+  card.appendChild(head);
+  const sourceName = provider.source?.name ?? "Unknown source";
+  const sourceOrigin = provider.source?.kind === "manual" ? "Captured by hand" : provider.source?.kind === "feed" ? "Permitted feed" : "unknown origin";
+  card.appendChild(intelligenceElement("p", "intelligence-source-line", `Sourced: ${sourceName} (${sourceOrigin}) · ${intelligenceLabel(String(provider.category))}`));
+  const actions = document.createElement("div");
+  actions.className = "intelligence-recipe-actions";
+  actions.append(
+    buildRecommendationAction("Inspect", "btn-secondary intelligence-mini-btn", "Open this provider record", () => {
+      setIntelligenceMode("builder");
+      void selectIntelligenceProvider(provider.id);
+    }),
+    buildRecommendationAction("Plan", "btn-secondary intelligence-mini-btn", "Prefill an implementation plan", () => {
+      const problem = statedBusinessProblem();
+      void selectIntelligenceProvider(provider.id).then((detail) => {
+        prefillComposerWithText(buildImplementationPlanPrompt(detail ?? provider, problem));
+      });
+    }),
+    buildRecommendationAction("Agent", "btn-secondary intelligence-mini-btn", "Run the Market Intelligence agent for this record", () => {
+      setIntelligenceMode("builder");
+      void selectIntelligenceProvider(provider.id).then(() => {
+        if (typeof focusIntelligenceAgentRun === "function") focusIntelligenceAgentRun();
+      });
+    }),
+    buildRecommendationAction("Build", "btn-primary intelligence-mini-btn", "Prefill the Studio composer", () => {
+      const problem = statedBusinessProblem();
+      void selectIntelligenceProvider(provider.id).then((detail) => {
+        prefillStudioFromProvider(detail ?? provider, problem);
+      });
+    }),
+  );
+  card.appendChild(actions);
+  return card;
+}
+
 function renderIntelligenceRecommendations(summary) {
   if (!intelligenceRecommendations) return;
   intelligenceRecommendations.textContent = "";
@@ -13,54 +67,7 @@ function renderIntelligenceRecommendations(summary) {
   intelligenceRecommendations.appendChild(intelligenceElement("h4", "intelligence-section-title", "Recommended opportunities"));
   const list = document.createElement("div");
   list.className = "intelligence-recommendation-list";
-  for (const provider of top) {
-    const card = document.createElement("div");
-    card.className = "intelligence-recommendation";
-    const head = document.createElement("div");
-    head.className = "intelligence-service-head";
-    head.appendChild(intelligenceElement("span", "intelligence-service-name", provider.name));
-    const meta = [];
-    if (provider.opportunityClassification) meta.push(provider.opportunityClassification);
-    if (typeof provider.opportunityScore === "number") meta.push(`score ${provider.opportunityScore}`);
-    if (meta.length > 0) head.appendChild(intelligenceElement("span", "intelligence-chip", meta.join(" · ")));
-    card.appendChild(head);
-    const sourceName = provider.source?.name ?? "Unknown source";
-    const sourceOrigin = provider.source?.kind === "manual" ? "Captured by hand" : provider.source?.kind === "feed" ? "Permitted feed" : "unknown origin";
-    card.appendChild(intelligenceElement("p", "intelligence-source-line", `Sourced: ${sourceName} (${sourceOrigin}) · ${intelligenceLabel(String(provider.category))}`));
-    const actions = document.createElement("div");
-    actions.className = "intelligence-recipe-actions";
-    const inspectBtn = document.createElement("button");
-    inspectBtn.type = "button";
-    inspectBtn.className = "btn-secondary intelligence-mini-btn";
-    inspectBtn.textContent = "Inspect";
-    inspectBtn.addEventListener("click", () => {
-      setIntelligenceMode("builder");
-      void selectIntelligenceProvider(provider.id);
-    });
-    const buildBtn = document.createElement("button");
-    buildBtn.type = "button";
-    buildBtn.className = "btn-primary intelligence-mini-btn";
-    buildBtn.textContent = "Build";
-    buildBtn.addEventListener("click", () => {
-      const problem = statedBusinessProblem();
-      void selectIntelligenceProvider(provider.id).then((detail) => {
-        prefillStudioFromProvider(detail ?? provider, problem);
-      });
-    });
-    const planBtn = document.createElement("button");
-    planBtn.type = "button";
-    planBtn.className = "btn-secondary intelligence-mini-btn";
-    planBtn.textContent = "Plan";
-    planBtn.addEventListener("click", () => {
-      const problem = statedBusinessProblem();
-      void selectIntelligenceProvider(provider.id).then((detail) => {
-        prefillComposerWithText(buildImplementationPlanPrompt(detail ?? provider, problem));
-      });
-    });
-    actions.append(inspectBtn, planBtn, buildBtn);
-    card.appendChild(actions);
-    list.appendChild(card);
-  }
+  for (const provider of top) list.appendChild(buildRecommendationCard(provider));
   intelligenceRecommendations.appendChild(list);
 }
 

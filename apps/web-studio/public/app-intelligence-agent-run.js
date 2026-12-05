@@ -118,6 +118,7 @@ async function runMarketIntelligenceAgent(provider, fields) {
 function renderIntelligenceAgentRun(provider) {
   const section = document.createElement("section");
   section.className = "intelligence-agent-run";
+  section.id = "intelligence-agent-run";
   section.appendChild(intelligenceElement("h4", "intelligence-section-title", "Market Intelligence agent"));
   section.appendChild(intelligenceElement(
     "p",
@@ -128,6 +129,7 @@ function renderIntelligenceAgentRun(provider) {
   const brief = document.createElement("textarea");
   brief.rows = 6;
   brief.className = "intelligence-ai-input";
+  brief.id = "intelligence-agent-brief";
   brief.setAttribute("aria-label", "Market Intelligence agent brief");
   brief.value = buildMarketIntelligenceAgentPrompt(provider);
 
@@ -154,4 +156,12 @@ function renderIntelligenceAgentRun(provider) {
     status.textContent = `Finished output from the last run. Use "Use last agent output" below to cite it as AI interpretation.`;
   }
   intelligenceDetail.appendChild(section);
+}
+
+function focusIntelligenceAgentRun() {
+  const section = document.getElementById("intelligence-agent-run");
+  if (!section) return;
+  if (typeof section.scrollIntoView === "function") section.scrollIntoView({ block: "nearest" });
+  const brief = document.getElementById("intelligence-agent-brief");
+  if (brief && typeof brief.focus === "function") brief.focus();
 }

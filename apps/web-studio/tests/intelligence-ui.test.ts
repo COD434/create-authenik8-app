@@ -545,9 +545,18 @@ describe("Market intelligence dialog", () => {
     const card = document.querySelector(".intelligence-recommendation") as HTMLElement | null;
     expect(card).toBeTruthy();
     const buttons = [...card!.querySelectorAll("button")] as HTMLButtonElement[];
-    expect(buttons.map((button) => button.textContent)).toEqual(["Inspect", "Plan", "Build"]);
+    expect(buttons.map((button) => button.textContent)).toEqual(["Inspect", "Plan", "Agent", "Build"]);
 
-    buttons.find((button) => button.textContent === "Plan")!.click();
+    buttons.find((button) => button.textContent === "Agent")!.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect((document.getElementById("intelligence-overlay") as HTMLElement).hidden).toBe(false);
+    expect((document.getElementById("intelligence-body") as HTMLElement).dataset.mode).toBe("builder");
+    expect(document.querySelector("#intelligence-detail .intelligence-agent-run")).toBeTruthy();
+    // close and reopen business mode for the rest of the flow
+    scriptFn("openIntelligence")(document.getElementById("intelligence-business-btn"), "business");
+    await scriptFn("refreshIntelligenceSummary")();
+    const planButtons = [...document.querySelectorAll(".intelligence-recommendation button")] as HTMLButtonElement[];
+    planButtons.find((button) => button.textContent === "Plan")!.click();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect((document.getElementById("intelligence-overlay") as HTMLElement).hidden).toBe(true);
     const planPrompt = (document.getElementById("prompt") as HTMLTextAreaElement).value;
