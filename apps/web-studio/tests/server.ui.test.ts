@@ -1,5 +1,6 @@
 import { readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import vm from "node:vm";
 
 import { describe, expect, it } from "vitest";
 
@@ -101,7 +102,10 @@ describe("static UI and auth boundary", () => {
         const appJs = await fetch(`${base}${scriptPath}`);
         expect(appJs.status).toBe(200);
         expect(appJs.headers.get("cache-control")).toContain("no-store");
-        return appJs.text();
+        const source = await appJs.text();
+        // Classic scripts must parse; a SyntaxError here breaks the whole file at runtime.
+        expect(() => new vm.Script(source, { filename: scriptPath.replace("/studio/", "") })).not.toThrow();
+        return source;
       }),
     )).join("\n");
 

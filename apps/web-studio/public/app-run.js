@@ -279,10 +279,8 @@ function appendReasoning(ctx, text) {
   ctx.sawReasoning = true; ctx.sawReasoningThisRound = true; if (ctx.timelineActive) return;
   ensureReasoningBlock(ctx);
   if (ctx.activeThinkingBlock) ctx.activeThinkingBlock.text += text;
-  const parts = text.split("
-");
-  for (let i = 0; i < parts.length; i++) { if (i > 0) ctx.reasoningBody.appendChild(document.createTextNode("
-")); const part = parts[i]; if (!part) continue; const chunk = document.createElement("span"); chunk.className = "reasoning-chunk"; chunk.textContent = part; ctx.reasoningBody.appendChild(chunk); }
+  const parts = text.split("\n");
+  for (let i = 0; i < parts.length; i++) { if (i > 0) ctx.reasoningBody.appendChild(document.createTextNode("\n")); const part = parts[i]; if (!part) continue; const chunk = document.createElement("span"); chunk.className = "reasoning-chunk"; chunk.textContent = part; ctx.reasoningBody.appendChild(chunk); }
   ctx.reasoningBody.scrollTop = ctx.reasoningBody.scrollHeight; autoScroll();
 }
 function finishReasoning(ctx) {
@@ -367,12 +365,9 @@ async function readChatSseStream(res, ctx) {
   for (;;) {
     const { done, value } = await reader.read(); if (done) break;
     buffer += decoder.decode(value, { stream: true }); let boundary;
-    while ((boundary = buffer.indexOf("
-
-")) !== -1) {
+    while ((boundary = buffer.indexOf("\n\n")) !== -1) {
       const rawEvent = buffer.slice(0, boundary); buffer = buffer.slice(boundary + 2);
-      for (const line of rawEvent.split("
-")) {
+      for (const line of rawEvent.split("\n")) {
         if (!line.startsWith("data: ")) continue;
         const payload = JSON.parse(line.slice(6));
         if (Array.isArray(payload.studio) && typeof executionStore !== "undefined") executionStore.applyEvents(payload.studio);
