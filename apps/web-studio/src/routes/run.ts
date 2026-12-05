@@ -48,6 +48,7 @@ export async function handleRunRoutes(ctx: RouteContext): Promise<boolean> {
     });
     res.flushHeaders(); // headers go out even before the runner emits anything
     session.runRes = res;
+    session.runPort = null;
     if (provisioned !== null) {
       sseEvent(res, { runOut: provisioned.note }); // top of the output, before install lines
     }

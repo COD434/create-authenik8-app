@@ -1,3 +1,4 @@
+import http from "node:http";
 import type { ServerResponse } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
@@ -29,20 +30,39 @@ function previewNotFound(res: ServerResponse): void {
   res.end(
     "<!doctype html><meta charset='utf-8'><body style=\"font-family:system-ui;background:#0b0e14;"
     + "color:#8b94a7;display:grid;place-items:center;height:100vh;margin:0\">"
-    + "<p>Nothing here yet — ask the assistant to build it.</p></body>",
+    + "<p>Nothing here yet - ask the assistant to build it.</p></body>",
   );
 }
 
 /**
- * Read-only static serving of the sandbox at /preview/.
- *
- * Path discipline: segments are checked BEFORE resolution (no traversal, no
- * dotfiles — .env and .git are never served), then re-verified through the
- * same sandbox guard as the write tools. This is the studio's window on what
- * the model built; the studio UI embeds it in a sandboxed iframe (opaque
- * origin), so model-written scripts cannot reach the chat or the key.
+ * Proxy /preview/* to a locally running dev server. Used only for a port
+ * detected from the active run's own output (loopback only). Falls back to
+ * static serving when the dev server is not reachable yet.
  */
-export function servePreview(sandboxRoot: string, url: URL, res: ServerResponse): void {
+function proxyPreview(runPort: number, url: URL, res: ServerResponse, fallback: () => void): void {
+  const requestPath = url.pathname === "/preview" ? "/" : url.pathname.slice("/preview".length) || "/";
+  const req = http.request(
+    {
+      hostname: "127.0.0.1",
+      port: runPort,
+      path: requestPath + url.search,
+      method: "GET",
+      headers: { accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" },
+    },
+    (upstream) => {
+      const status = upstream.statusCode ?? 502;
+      const headers = { ...upstream.headers };
+      headers["cache-control"] = "no-store";
+      res.writeHead(status, headers);
+      upstream.pipe(res);
+    },
+  );
+  req.on("error", () => { if (!res.headersSent) fallback(); });
+  req.setTimeout(3000, () => { req.destroy(); if (!res.headersSent) fallback(); });
+  req.end();
+}
+
+function serveStaticPreview(sandboxRoot: string, url: URL, res: ServerResponse): void {
   let requested = "";
   if (url.pathname !== "/preview" && url.pathname !== "/preview/") {
     try {
@@ -81,4 +101,26 @@ export function servePreview(sandboxRoot: string, url: URL, res: ServerResponse)
       res.end(content);
     })
     .catch(() => previewNotFound(res));
+}
+
+/**
+ * Serve the sandbox preview.
+ *
+ * Static mode (default): read-only file serving, path-guarded through the
+ * sandbox guard. Used for static HTML/CSS/JS projects.
+ *
+ * Live-server mode: when a local dev server port is detected from the active
+ * run output, proxy /preview/* to 127.0.0.1:<port> so fullstack apps render
+ * while running. Falls back to static serving on connection failure.
+ *
+ * The studio UI embeds this in a sandboxed iframe (opaque origin), so
+ * model-written scripts cannot reach the chat or the key.
+ */
+export function servePreview(sandboxRoot: string, url: URL, res: ServerResponse, runPort: number | null = null): void {
+  const serveStatic = () => serveStaticPreview(sandboxRoot, url, res);
+  if (typeof runPort === "number" && Number.isInteger(runPort) && runPort > 0 && runPort < 65536) {
+    proxyPreview(runPort, url, res, serveStatic);
+    return;
+  }
+  serveStatic();
 }

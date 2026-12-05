@@ -63,6 +63,8 @@ export type StudioSession = {
   agentBusy: boolean;
   chatBusy: boolean;
   runRes: ServerResponse | null;
+  /** Local dev-server port detected from run output; used to proxy /preview/. */
+  runPort: number | null;
 };
 
 /** Everything one route needs: dependencies, per-process state, and the wire. */
