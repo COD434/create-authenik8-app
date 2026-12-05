@@ -143,6 +143,51 @@ describe("build agent route", () => {
   });
 });
 
+describe("market intelligence agent route", () => {
+  function runWithProfile(body: Record<string, unknown>, key = "sk-or-test"): Promise<Response> {
+    return fetch(`${base}/api/agent`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "X-OpenRouter-Key": key },
+      body: JSON.stringify(body),
+    });
+  }
+
+  it("runs the intelligence profile with the research preamble, not the build doctrine", async () => {
+    const pending = runWithProfile({ prompt: "Report on Stripe", profile: "market-intelligence" });
+    await vi.waitFor(() => expect(agentCalls).toHaveLength(1));
+
+    const prompt = agentCalls[0]!.prompt;
+    expect(prompt).toContain("Market Intelligence Agent");
+    expect(prompt).toContain("observed, calculated, AI interpretation, or unverified");
+    expect(prompt).toContain("Never fabricate marketplace data");
+    expect(prompt).toContain("Report on Stripe");
+    expect(prompt).not.toContain("Authenik8 build agent");
+    expect(prompt).not.toContain("Build a real, runnable project");
+
+    resolveRun(agentSuccess);
+    const res = await pending;
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('"phase":"done"');
+  });
+
+  it("keeps the build preamble as the default when no profile is sent", async () => {
+    const pending = runWithProfile({ prompt: "a barbershop booking app" });
+    await vi.waitFor(() => expect(agentCalls).toHaveLength(1));
+
+    expect(agentCalls[0]!.prompt).toContain("Authenik8 build agent");
+    expect(agentCalls[0]!.prompt).not.toContain("Market Intelligence Agent");
+
+    resolveRun(agentSuccess);
+    expect((await pending).status).toBe(200);
+  });
+
+  it("rejects an unknown profile with 400 and never reaches the runtime", async () => {
+    const res = await runWithProfile({ prompt: "classify this", profile: "scraper" });
+    expect(res.status).toBe(400);
+    expect(agentCalls).toHaveLength(0);
+  });
+});
+
 describe("template bridge route", () => {
   const validSeed = {
     preset: "auth",

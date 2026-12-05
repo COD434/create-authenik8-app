@@ -15,9 +15,17 @@ import type { RouteContext } from "../studio-types.js";
 
 const AGENT_OUTPUT_TAIL_CHARS = 4_000;
 
+/**
+ * Which doctrine preamble a run gets. `build` is the default so existing
+ * callers are unchanged; `market-intelligence` is the research/classification/
+ * report agent, which must never be given the build doctrine (and vice versa).
+ */
+const agentProfileSchema = z.enum(["build", "market-intelligence"]);
+
 const agentBodySchema = z.object({
   prompt: z.string().min(1).max(8_000),
   model: z.string().min(1).max(120).optional(),
+  profile: agentProfileSchema.optional(),
 });
 
 function friendlyAgentError(output: string): string | null {
@@ -40,6 +48,35 @@ const AGENT_BRIEF_PREAMBLE = [
   "When you finish, print a short summary of what you created.",
 ].join(" ");
 
+/**
+ * Research/classification/report doctrine for the Market Intelligence agent.
+ * It is deliberately the opposite of the build preamble: this run produces a
+ * labeled report, not a project, and it may only reason over the evidence the
+ * brief already carries - never scrape, invent, or confirm demand.
+ */
+const MARKET_INTELLIGENCE_AGENT_PREAMBLE = [
+  "You are the Authenik8 Market Intelligence Agent working inside a project directory.",
+  "Your job is research, classification, and reporting only: read the brief below,",
+  "reason over the evidence it already contains, and print an evidence-backed report.",
+  "Classify the opportunity as ESTABLISHED, EMERGING, UNDERSERVED, or COMMODITISED",
+  "and explain which evidence drove that classification.",
+  "Label every claim as observed, calculated, AI interpretation, or unverified.",
+  "Never present AI interpretation or unverified hypotheses as confirmed fact.",
+  "Never fabricate marketplace data: no invented orders, ratings, reviews, or demand;",
+  "never scrape the web or add sources that the brief did not name, and cite the",
+  "sources it did name. Keep a provider's total orders separate from any",
+  "service-specific figure. Do not modify files and do not take destructive or",
+  "financial actions; producing the report is the whole task.",
+  "When you finish, print the report with these sections:",
+  "Observed summary, Opportunity assessment, AI interpretation, Unverified",
+  "hypotheses, Recommended next actions.",
+].join(" ");
+
+const AGENT_PREAMBLES = {
+  build: AGENT_BRIEF_PREAMBLE,
+  "market-intelligence": MARKET_INTELLIGENCE_AGENT_PREAMBLE,
+} as const;
+
 function createAgentEmitter(res: import("node:http").ServerResponse): (payload: Record<string, unknown>) => void {
   const studioStream: StudioEventStream = createStudioEventStream();
   const studioState = createLegacyAgentAdapterState("local-session", `turn_agent_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`);
@@ -60,7 +97,7 @@ function emitAgentResult(emitAgent: (payload: Record<string, unknown>) => void, 
   emitAgent({ agent: { phase: "done", ok: result.ok, errorCode: result.errorCode, exitCode: result.exitCode, durationMs: result.durationMs, sessionId: result.sessionId, outputTail, ...(result.ok ? {} : { errorTail }), ...(errorMessage ? { errorMessage } : {}) } });
 }
 
-async function runAgent(ctx: RouteContext, prompt: string, apiKey: string, model: string | undefined): Promise<void> {
+async function runAgent(ctx: RouteContext, prompt: string, apiKey: string, model: string | undefined, profile: z.infer<typeof agentProfileSchema>): Promise<void> {
   const { deps, res, session } = ctx;
   res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
   const abort = new AbortController();
@@ -71,7 +108,7 @@ async function runAgent(ctx: RouteContext, prompt: string, apiKey: string, model
     await mkdir(deps.sandboxRoot, { recursive: true });
     const openCodeModel = model ? `openrouter/${model}` : "openrouter/openrouter/free";
     const result = await deps.agentRuntime.run({
-      prompt: `${AGENT_BRIEF_PREAMBLE}\n\nBrief: ${prompt}`,
+      prompt: `${AGENT_PREAMBLES[profile]}\n\nBrief: ${prompt}`,
       cwd: deps.sandboxRoot, autoApprove: true, signal: abort.signal, model: openCodeModel,
       env: { ...process.env, OPENROUTER_API_KEY: apiKey },
       onEvent: (event) => { if (!res.destroyed) emitAgent({ agentEvent: event }); },
@@ -116,6 +153,6 @@ export async function handleAgentRoute(ctx: RouteContext): Promise<boolean> {
     return true;
   }
 
-  await runAgent(ctx, parsed.data.prompt, key, parsed.data.model);
+  await runAgent(ctx, parsed.data.prompt, key, parsed.data.model, parsed.data.profile ?? "build");
   return true;
 }
