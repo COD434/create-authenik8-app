@@ -51,6 +51,11 @@ const AGENT_BRIEF_PREAMBLE = [
   "custom properties (design tokens) and real product copy, not lorem ipsum. For a web",
   "app or site, create a previewable entry (index.html/app shell) early so progress is",
   "visible, then iterate. Match the user's described style when they give one.",
+  "For generated React UI, follow apps/web-studio/ASTRYX_UI_INTELLIGENCE.md: default to Astryx",
+  "when compatible (React 19+); inspect project and run installed @astryxdesign/cli init/docs before",
+  "coding; use only version-verified APIs/components/tokens; plan states before implementation;",
+  "apply brand via documented theme tokens; keep UI accessible/responsive/real. If not React-compatible,",
+  "do not force Astryx; use the Authenik8 tokenized HTML/CSS baseline.",
   CANON_BUILD_PROMPT,
   "When you finish, print a short summary of what you created.",
 ].join(" ");

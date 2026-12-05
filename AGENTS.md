@@ -58,6 +58,12 @@ security, data, or public behavior.
 | Failure, idempotency, backpressure, observability | `canon/rules/60-reliability.md` |
 | Complexity, data structures, invariants, intractability | `canon/rules/70-algorithms.md` |
 | Legacy code, seams, characterization tests, contracts | `canon/rules/80-change.md` |
+
+## Studio UI generation
+
+For Authenik8 Studio-generated app UI work, follow `apps/web-studio/ASTRYX_UI_INTELLIGENCE.md`
+(Astryx-first for compatible React 19+ apps; version-verified CLI/docs only; no invented APIs;
+accessible/responsive/real states; Authenik8 tokenized HTML/CSS fallback when not React-compatible).
 | Tests, CI, commits, docs, shipping | `canon/rules/90-delivery.md` |
 
 ## Review format
