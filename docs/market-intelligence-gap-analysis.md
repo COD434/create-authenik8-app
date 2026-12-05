@@ -41,7 +41,7 @@
 ### Cross-cutting
 - **Two experiences / navigation not implemented.** No Workspace/Intelligence/Build/Manage nav model; no Business/Builder mode adaptation. **Partial:** Business/Builder mode adaptation and per-mode entry points are done (sidebar buttons, palette entries, mode-aware `openIntelligence`); a top-level Workspace/Intelligence/Build/Manage nav model is still open.
 - **Tenant/org entities missing.** Spec suggests User/Organisation/Workspace/Membership etc. Requires careful inspection before schema/auth changes; current Studio is local single-user desktop. **Inspection done:** see [market-intelligence-tenancy-inspection.md](./market-intelligence-tenancy-inspection.md) (research only; no schema/auth change).
-- **Market intelligence agent not implemented.** No dedicated research/classification/report agent. **Partial:** agent-run output can now be captured as sourced, labeled AI-kind evidence and cited in the provider report (ADR-0010, `agent_evidence`); the dedicated agent itself is still open.
+- **Market intelligence agent not implemented.** No dedicated research/classification/report agent. **Closed:** `/api/agent` now takes a `market-intelligence` profile with its own research/classification/report preamble (label every claim observed/calculated/AI interpretation/unverified, never fabricate or scrape, never confirm demand), the Research dialog runs it from the provider record and streams the output back, and a successful run's output feeds the ADR-0010 capture path as sourced, AI-kind evidence.
 - **Security/audit gaps.** Source attribution exists; need clearer observed/calculated/AI/unverified labels, audit logging, secret redaction in exports/logs, untrusted-input handling.
 
 ## Implementation sequence (incremental)
@@ -50,7 +50,7 @@
 2. **Opportunity intelligence v2:** four spec classifications + explainable evidence factors + observed/calculated/AI labels + snapshot/history support.
 3. **Automation library v2:** template-like fields, verification status, version, Use/Customise actions, safer lifecycle states (design-time only unless explicitly approved).
 4. **Workspace UX:** Builder/Business entry points inside Studio, spec-aligned navigation, evidence/source display, opportunity-to-build flow improvements. **Status:** entry points, evidence/source display (origin + source URL on record, service, history, and recommendation rows), and opportunity-to-build flow (Plan/Build actions carrying the stated problem) done; top-level spec nav model still open.
-5. **Agent/reporting:** structured evidence-backed reports and build planning, clearly labeled AI interpretation.
+5. **Agent/reporting:** structured evidence-backed reports and build planning, clearly labeled AI interpretation. **Status:** reports and build planning shipped with P2/P3; the dedicated Market Intelligence agent (profile-gated preamble on `/api/agent`, run from the provider record, output citable as ADR-0010 evidence) is in place.
 6. **Execution lifecycle design (ADR first):** design-only/config/test states before any active execution; no hosted remote execution without separate trust-boundary approval. **Status:** ADR-0009 drafted (design-only; no runtime execution enabled).
 
 ## Constraints
