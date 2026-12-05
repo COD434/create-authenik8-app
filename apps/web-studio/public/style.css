@@ -4280,6 +4280,24 @@ input[type="checkbox"] { accent-color: var(--accent); }
   font: inherit;
   font-size: 12px;
 }
+.intelligence-agent-run { display: flex; flex-direction: column; gap: 8px; }
+.intelligence-agent-output {
+  margin: 0;
+  padding: 10px;
+  max-height: 280px;
+  min-height: 64px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--bg);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.intelligence-agent-output:empty { display: none; }
 .intelligence-body[data-mode="business"] .intelligence-builder-only { display: none; }
 
 .intelligence-toolbar {

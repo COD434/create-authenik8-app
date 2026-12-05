@@ -14,15 +14,48 @@ import { DEFAULT_MARKET_CATEGORIES } from "../src/intelligence/types.js";
 // provenance, capture validation, and Escape dismissal.
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
-const SCRIPTS = ["app-state.js", "app-ui.js", "app-markdown.js", "app-template.js", "app-agent.js", "app-intelligence.js", "app-intelligence-prompts.js", "app-intelligence-agent-evidence.js", "app-intelligence-summary.js", "app-intelligence-automations.js"];
+const SCRIPTS = ["app-state.js", "app-ui.js", "app-markdown.js", "app-template.js", "app-agent.js", "app-intelligence.js", "app-intelligence-prompts.js", "app-intelligence-agent-evidence.js", "app-intelligence-agent-run.js", "app-intelligence-summary.js", "app-intelligence-automations.js"];
 
-type FetchResponse = { ok: boolean; status: number; json: () => Promise<unknown> };
-type FetchInit = { method?: string; body?: string } | undefined;
+type FetchResponse = {
+  ok: boolean;
+  status: number;
+  json: () => Promise<unknown>;
+  body?: { getReader: () => { read: () => Promise<{ done: boolean; value?: Uint8Array }> } };
+};
+type FetchInit = { method?: string; body?: string; headers?: Record<string, string> } | undefined;
 
 let context: vm.Context;
 let fetchImpl: (url: string, init?: FetchInit) => Promise<FetchResponse>;
 let requests: Array<{ url: string; init: FetchInit }> = [];
 let postedAgentEvidence: Array<Record<string, unknown>> = [];
+// SSE payloads the mocked /api/agent stream yields, split in two on the wire.
+let agentSsePayloads: string[] = [];
+
+function sse(payload: unknown): string {
+  return `data: ${JSON.stringify(payload)}\n\n`;
+}
+
+function agentStreamResponse(): FetchResponse {
+  const bytes = new TextEncoder().encode(agentSsePayloads.join(""));
+  const half = Math.floor(bytes.length / 2);
+  const chunks = [bytes.slice(0, half), bytes.slice(half)];
+  let index = 0;
+  return {
+    ok: true,
+    status: 200,
+    json: async () => ({}),
+    body: {
+      getReader: () => ({
+        read: async () => {
+          if (index >= chunks.length) return { done: true };
+          const value = chunks[index];
+          index += 1;
+          return { done: false, value };
+        },
+      }),
+    },
+  };
+}
 
 function scriptFn(name: string): (...args: unknown[]) => unknown {
   const value = Reflect.get(context, name);
@@ -203,6 +236,7 @@ beforeAll(async () => {
       }
       return jsonResponse(200, { evidence: [agentArtifact] });
     }
+    if (init?.method === "POST" && url === "/api/agent") return agentStreamResponse();
     if (url.startsWith("/api/intelligence/providers?") || url === "/api/intelligence/providers") {
       return jsonResponse(200, { providers: [providerSummary] });
     }
@@ -226,6 +260,8 @@ beforeAll(async () => {
     Event: jsdomWindow.Event,
     CustomEvent: jsdomWindow.CustomEvent,
     KeyboardEvent: jsdomWindow.KeyboardEvent,
+    TextDecoder,
+    TextEncoder,
   });
   for (const file of SCRIPTS) {
     const sourceText = await readFile(path.join(publicDir, file), "utf8");
@@ -236,6 +272,10 @@ beforeAll(async () => {
 beforeEach(() => {
   requests = [];
   postedAgentEvidence = [];
+  agentSsePayloads = [];
+  scriptFn("rememberAgentRunOutput")(null, "");
+  (document.getElementById("key") as HTMLInputElement).value = "";
+  (document.getElementById("agent-output") as HTMLElement).textContent = "";
   (document.getElementById("intelligence-overlay") as HTMLElement).hidden = true;
   (document.getElementById("intelligence-capture") as HTMLElement).hidden = true;
   (document.getElementById("intelligence-capture-toggle") as HTMLButtonElement).setAttribute("aria-expanded", "false");
@@ -573,6 +613,87 @@ describe("Market intelligence dialog", () => {
     expect(document.getElementById("intelligence-status")!.textContent).toContain("AI interpretation with source attribution");
     expect(note.value).toBe("");
     expect(section.textContent).toContain("Studio build agent / gpt-5");
+  });
+
+  it("runs the Market Intelligence agent from the record and keeps its output citable", async () => {
+    (document.getElementById("key") as HTMLInputElement).value = "sk-or-test-key";
+    agentSsePayloads = [
+      sse({ agent: { phase: "start" } }),
+      sse({ agentEvent: { index: 0, data: { type: "text", part: "Observed summary" } } }),
+      sse({ agent: { phase: "done", ok: true, durationMs: 2000, outputTail: "\nObserved summary: two of three competitors list no public pricing." } }),
+    ];
+    await scriptFn("selectIntelligenceProvider")("p-1");
+
+    const section = document.querySelector("#intelligence-detail .intelligence-agent-run") as HTMLElement;
+    expect(section).toBeTruthy();
+    expect(section.textContent).toContain("Research, classification, and reporting only");
+    expect(section.textContent).toContain("AI interpretation, not confirmed fact");
+    const brief = section.querySelector("textarea") as HTMLTextAreaElement;
+    expect(brief.value).toContain("Market Intelligence Agent");
+    expect(brief.value).toContain("Stripe");
+    expect(brief.value).toContain("do not scrape or fabricate marketplace data");
+
+    const runBtn = [...section.querySelectorAll("button")].find((button) => button.textContent === "Run agent") as HTMLButtonElement;
+    runBtn.click();
+
+    await vi.waitFor(() => expect(requests.some((request) => request.url === "/api/agent")).toBe(true));
+    const request = requests.find((candidate) => candidate.url === "/api/agent")!;
+    expect(request.init?.headers?.["X-OpenRouter-Key"]).toBe("sk-or-test-key");
+    const sent = JSON.parse(String(request.init?.body)) as Record<string, unknown>;
+    expect(sent.profile).toBe("market-intelligence");
+    expect(String(sent.prompt)).toContain("Provider: Stripe");
+
+    await vi.waitFor(() => expect(section.querySelector("pre")!.textContent).toContain("two of three competitors"));
+    expect(section.querySelector("pre")!.textContent).toContain("Observed summary");
+    expect(section.textContent).toContain("Agent finished");
+    expect(document.getElementById("intelligence-status")!.textContent).toContain("Market Intelligence agent finished");
+
+    // The output survives a detail re-render, so citing it does not depend on
+    // the panel still being mounted.
+    await scriptFn("selectIntelligenceProvider")("p-1");
+    const rerendered = document.querySelector("#intelligence-detail .intelligence-agent-run pre") as HTMLElement;
+    expect(rerendered.textContent).toContain("two of three competitors list no public pricing");
+
+    const evidence = document.querySelector("#intelligence-detail .intelligence-agent-evidence") as HTMLElement;
+    const fromRun = [...evidence.querySelectorAll("button")].find((button) => button.textContent === "Use last agent output") as HTMLButtonElement;
+    fromRun.click();
+    expect((evidence.querySelector("textarea") as HTMLTextAreaElement).value).toContain("two of three competitors list no public pricing");
+    expect(document.getElementById("intelligence-status")!.textContent).toContain("Filled from the last agent run");
+  });
+
+  it("refuses to run the intelligence agent without an OpenRouter key", async () => {
+    await scriptFn("selectIntelligenceProvider")("p-1");
+    const section = document.querySelector("#intelligence-detail .intelligence-agent-run") as HTMLElement;
+    const runBtn = [...section.querySelectorAll("button")].find((button) => button.textContent === "Run agent") as HTMLButtonElement;
+    runBtn.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(requests.some((request) => request.url === "/api/agent")).toBe(false);
+    expect(document.getElementById("intelligence-status")!.textContent).toContain("Add your OpenRouter key");
+    expect(runBtn.disabled).toBe(false);
+  });
+
+  it("keeps a failed run out of the citable output", async () => {
+    (document.getElementById("key") as HTMLInputElement).value = "sk-or-test-key";
+    agentSsePayloads = [sse({ agent: { phase: "done", ok: false, errorCode: "runtime_missing", durationMs: 10 } })];
+    await scriptFn("selectIntelligenceProvider")("p-1");
+
+    const section = document.querySelector("#intelligence-detail .intelligence-agent-run") as HTMLElement;
+    const runBtn = [...section.querySelectorAll("button")].find((button) => button.textContent === "Run agent") as HTMLButtonElement;
+    runBtn.click();
+
+    await vi.waitFor(() => expect(section.textContent).toContain("no spawnable opencode CLI"));
+    expect(document.getElementById("intelligence-status")!.textContent).toContain("Market Intelligence agent failed");
+
+    const evidence = document.querySelector("#intelligence-detail .intelligence-agent-evidence") as HTMLElement;
+    const fromRun = [...evidence.querySelectorAll("button")].find((button) => button.textContent === "Use last agent output") as HTMLButtonElement;
+    fromRun.click();
+    expect(document.getElementById("intelligence-status")!.textContent).toContain("No agent output yet");
+
+    // The build agent's output window stays the fallback when it has text.
+    (document.getElementById("agent-output") as HTMLElement).textContent = "build agent output";
+    fromRun.click();
+    expect((evidence.querySelector("textarea") as HTMLTextAreaElement).value).toBe("build agent output");
   });
 
   it("switches between Business and Builder workspace modes", () => {

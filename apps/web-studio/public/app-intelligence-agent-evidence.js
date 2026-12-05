@@ -61,9 +61,28 @@ function buildAgentEvidenceFields() {
   };
 }
 
+// Last successful agent run, kept here (not in the DOM) so a detail re-render
+// cannot lose output that the user still wants to cite. The kind stays "ai"
+// by construction: this text is agent output, never observed fact.
+let lastAgentRunOutput = "";
+let lastAgentRunProviderId = null;
+
+function rememberAgentRunOutput(providerId, text) {
+  lastAgentRunProviderId = providerId;
+  lastAgentRunOutput = typeof text === "string" ? text : "";
+}
+
+/** Output of the last run for this provider, or "" when there is none. */
+function agentRunOutputFor(providerId) {
+  return lastAgentRunProviderId === providerId ? lastAgentRunOutput : "";
+}
+
 function fillNoteFromLastAgentRun(note) {
-  const output = document.getElementById("agent-output");
-  const text = output ? output.textContent.trim() : "";
+  // The intelligence run panel stores its output here so it survives detail
+  // re-renders; the build modal's output window is the fallback.
+  const fallback = document.getElementById("agent-output");
+  const fallbackText = fallback ? fallback.textContent.trim() : "";
+  const text = lastAgentRunOutput.trim() !== "" ? lastAgentRunOutput.trim() : fallbackText;
   if (text === "") {
     setIntelligenceStatus("No agent output yet. Run the agent first, or type the artifact.", "error");
     return;
