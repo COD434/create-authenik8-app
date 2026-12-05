@@ -96,7 +96,9 @@ function attachPreviewUpgrade(server: Server, session: StudioSession): void {
       socket.pipe(upstream);
     });
     upstream.on("error", () => socket.destroy());
+    upstream.on("close", () => { if (!socket.destroyed) socket.destroy(); });
     socket.on("error", () => upstream.destroy());
+    socket.on("close", () => { if (!upstream.destroyed) upstream.destroy(); });
   });
 }
 

@@ -97,6 +97,7 @@ function proxyPreview(runPort: number, url: URL, req: IncomingMessage, res: Serv
   };
   upstreamReq.on("error", onFail);
   upstreamReq.setTimeout(5000, () => { upstreamReq.destroy(); onFail(); });
+  res.on("close", () => { if (!upstreamReq.destroyed) upstreamReq.destroy(); });
   if (method === "GET" || method === "HEAD") {
     upstreamReq.end();
   } else {

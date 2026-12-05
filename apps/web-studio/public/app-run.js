@@ -341,8 +341,9 @@ function htmlLooksReady(toolName, parsed) {
 function maybeAutoRunAfterBuild() {
   if (!pendingAutoRun) return;
   if (typeof runPhase !== "undefined" && runPhase !== "idle") { pendingAutoRun = false; return; }
-  if (runOverlay && !runOverlay.hidden) { pendingAutoRun = false; return; }
   pendingAutoRun = false;
+  if (runOverlay) runOverlay.hidden = false;
+  if (typeof setActiveNav === "function") setActiveNav("run-btn", true);
   setWorkspaceStatus("Starting preview…", "busy");
   void startRun();
 }
@@ -357,7 +358,10 @@ function maybePreviewAfterTool(tool) {
     if ((name === "write_file" || name === "edit_file" || name === "create_file") && /(^|\/)package\.json$/.test(target)) {
       pendingAutoRun = true;
     }
-  } catch { /* ignore */ }
+  } catch (parseError) {
+    // Non-critical: malformed tool arguments; skip auto-run detection.
+    void parseError;
+  }
   if (typeof runPhase !== "undefined" && runPhase !== "idle") return;
   if (name === "scaffold_web_ui") {
     if (typeof setPreviewBuildStatus === "function") setPreviewBuildStatus("Updating preview…");
