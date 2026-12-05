@@ -298,6 +298,7 @@
               <button class="inspector-tab" type="button" role="tab" aria-selected="false" data-inspector-tab="meta">Meta</button>
             </div>
             <div class="preview-actions">
+              <span id="preview-build-status" class="preview-build-status" hidden aria-live="polite">Building…</span>
               <div class="viewport-switch" role="group" aria-label="Preview viewport">
                 <button id="preview-desktop" class="viewport-btn is-active" type="button" data-viewport="desktop" aria-pressed="true" title="Desktop width">Desktop</button>
                 <button id="preview-tablet" class="viewport-btn" type="button" data-viewport="tablet" aria-pressed="false" title="Tablet width">Tablet</button>
@@ -312,7 +313,7 @@
             <div id="preview-stage" class="preview-stage" data-viewport="desktop">
               <iframe id="preview-frame" sandbox="allow-scripts allow-forms" title="Project preview"></iframe>
             </div>
-            <footer class="preview-foot">Read-only static files from the sandbox. Project scripts run in an isolated origin.</footer>
+            <footer class="preview-foot">Sandbox preview (static files, or the running dev server when active). Project scripts run in an isolated origin.</footer>
           </div>
           <div class="inspector-panel" data-inspector-panel="diffs" hidden>
             <div class="inspector-empty">No diffs loaded yet. Run a build or review to inspect file changes.</div>

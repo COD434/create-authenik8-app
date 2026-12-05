@@ -2,6 +2,33 @@
 
 const previewPane = document.getElementById("preview-pane");
 const previewFrame = document.getElementById("preview-frame");
+const previewBuildStatus = document.getElementById("preview-build-status");
+
+let previewBuildStatusTimer = 0;
+function setPreviewBuildStatus(text) {
+  if (!previewBuildStatus) return;
+  window.clearTimeout(previewBuildStatusTimer);
+  if (typeof text === "string" && text.length > 0) {
+    previewBuildStatus.textContent = text;
+    previewBuildStatus.hidden = false;
+  } else {
+    previewBuildStatus.textContent = "Building…";
+    previewBuildStatus.hidden = true;
+  }
+}
+
+function markPreviewUpdated() {
+  if (!previewBuildStatus) return;
+  window.clearTimeout(previewBuildStatusTimer);
+  const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  previewBuildStatus.textContent = `Preview updated ${time}`;
+  previewBuildStatus.hidden = false;
+  previewBuildStatusTimer = window.setTimeout(() => {
+    if (previewBuildStatus && previewBuildStatus.textContent.startsWith("Preview updated")) {
+      previewBuildStatus.hidden = true;
+    }
+  }, 4000);
+}
 
 function showPreview() {
   previewPane.classList.add("open");

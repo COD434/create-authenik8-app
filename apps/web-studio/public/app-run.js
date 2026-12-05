@@ -320,13 +320,65 @@ function handleToolStartEvent(ev, ctx) {
   if (!window.STUDIO_EXECUTION_TIMELINE) { const record = createToolRecord(ev.tool); (document.getElementById("messages") ?? document.getElementById("tools"))?.appendChild(record); const toolsEl = document.getElementById("tools"); if (toolsEl) toolsEl.hidden = true; }
   if (ctx.msgModel) { ctx.msgModel.blocks.push({ id: ev.tool.id || ctx.nextBlockId(), type: "tool_use", status: "running", name: ev.tool.name, arguments: ev.tool.arguments ?? "" }); ctx.attachMsgModel(); }
 }
+let previewRefreshTimer = 0;
+function schedulePreviewRefresh() {
+  window.clearTimeout(previewRefreshTimer);
+  previewRefreshTimer = window.setTimeout(() => {
+    if (previewPane.classList.contains("open")) {
+      showPreview();
+      if (typeof markPreviewUpdated === "function") markPreviewUpdated();
+    }
+  }, 700);
+}
+function htmlLooksReady(toolName, parsed) {
+  if (toolName !== "write_file" && toolName !== "create_file") return true; // edits imply file exists
+  const content = typeof parsed.content === "string" ? parsed.content : "";
+  if (content.length < 120) return false;
+  return /<body[^>]*>[\s\S]*\S[\s\S]*<\/body>/i.test(content);
+}
+
+function maybePreviewAfterTool(tool) {
+  if (!tool || tool.ok !== true) return;
+  if (typeof runPhase !== "undefined" && runPhase !== "idle") return;
+  const name = tool.name;
+  if (name === "scaffold_web_ui") {
+    if (typeof setPreviewBuildStatus === "function") setPreviewBuildStatus("Updating preview…");
+    if (!previewPane.classList.contains("open")) {
+      showPreview();
+      if (typeof markPreviewUpdated === "function") markPreviewUpdated();
+    } else {
+      schedulePreviewRefresh();
+    }
+    return;
+  }
+  if (name !== "write_file" && name !== "edit_file" && name !== "create_file") return;
+  let parsed;
+  try {
+    parsed = JSON.parse(tool.arguments || "{}");
+  } catch { return; }
+  const target = typeof parsed.path === "string" ? parsed.path.toLowerCase() : "";
+  const isHtml = /\.(html?)$/i.test(target);
+  const isPreviewAsset = /\.(html?|css|js|mjs|svg|png|jpg|jpeg|gif|webp|woff2?)$/i.test(target);
+  if (!isPreviewAsset) return;
+  if (typeof setPreviewBuildStatus === "function") setPreviewBuildStatus("Updating preview…");
+  if (!previewPane.classList.contains("open")) {
+    if (isHtml && htmlLooksReady(name, parsed)) {
+      showPreview();
+      if (typeof markPreviewUpdated === "function") markPreviewUpdated();
+    }
+    return;
+  }
+  schedulePreviewRefresh();
+}
 function handleToolEndEvent(ev, ctx) {
   if (ctx.msgModel) { const toolBlock = ctx.msgModel.blocks.find((b) => b.type === "tool_use" && b.id === ev.tool.id); if (toolBlock) { toolBlock.status = ev.tool.ok ? "done" : "failed"; toolBlock.summary = ev.tool.summary ?? ""; } ctx.attachMsgModel(); }
+  maybePreviewAfterTool(ev.tool);
   if (ctx.timelineActive) return;
   const toolLine = document.querySelector('[data-tool-id="' + ev.tool.id + '"]'); if (toolLine === null) return;
   setToolRecord(toolLine, ev.tool);
   if (ev.tool.patches && ev.tool.patches.length > 0) { const patchesSection = document.createElement("div"); patchesSection.className = "diff-view"; renderDiffs(patchesSection, ev.tool.patches); toolLine.querySelector(".tool-body").appendChild(patchesSection); }
   if (typeof ev.tool.childId === "string") { const transcriptId = subagentLogId(ev.tool.name, ev.tool.childId); if (transcriptId !== null) { const link = document.createElement("button"); link.type = "button"; link.className = "tool-transcript-link"; link.textContent = "View transcript"; link.title = "Open transcript " + transcriptId; link.addEventListener("click", () => openSubagentTranscriptFromTool(transcriptId, link)); toolLine.querySelector(".tool-body").appendChild(link); } }
+  maybePreviewAfterTool(ev.tool);
 }
 function handleErrorEvent(ev, ctx) {
   finishAssistantText(ctx); finishReasoning(ctx); ctx.outcome = "failed"; ctx.finished = true;
@@ -341,8 +393,8 @@ function handleChatRunEvent(ev, ctx) {
   else if (ev.type === "tool_end") handleToolEndEvent(ev, ctx);
   else if (ev.type === "plan") renderPlan(ev.plan);
   else if (ev.type === "usage") ctx.usage = ev.usage;
-  else if (ev.type === "done") { ctx.finished = true; finishAssistantText(ctx); usageLine.textContent = ctx.usage ? ctx.model + " · " + ctx.usage.totalTokens + " tokens · " + (ctx.usage.costUsd === null ? "free tier" : "$" + ctx.usage.costUsd.toFixed(6)) : ctx.model; }
-  else if (ev.type === "error") handleErrorEvent(ev, ctx);
+  else if (ev.type === "done") { ctx.finished = true; finishAssistantText(ctx); usageLine.textContent = ctx.usage ? ctx.model + " · " + ctx.usage.totalTokens + " tokens · " + (ctx.usage.costUsd === null ? "free tier" : "$" + ctx.usage.costUsd.toFixed(6)) : ctx.model;  if (typeof setPreviewBuildStatus === "function") setPreviewBuildStatus(""); }
+  else if (ev.type === "error") { if (typeof setPreviewBuildStatus === "function") setPreviewBuildStatus(""); handleErrorEvent(ev, ctx); }
   else if (ev.type === "note") { finishAssistantText(ctx); if (!window.STUDIO_EXECUTION_TIMELINE) addMessage("system", ev.text); }
   else if (ev.type === "compaction") { finishAssistantText(ctx); if (!window.STUDIO_EXECUTION_TIMELINE) addMessage("system", "Context compacted: " + ev.pruned + " older tool result" + (ev.pruned === 1 ? "" : "s") + " summarized to stay within the model budget."); }
 }
@@ -377,6 +429,7 @@ async function readChatSseStream(res, ctx) {
   }
 }
 function finalizeChatRun(ctx, error) {
+  if (typeof setPreviewBuildStatus === "function") setPreviewBuildStatus("");
   finishAssistantText(ctx); finishReasoning(ctx);
   if (error) {
     if (error instanceof Error && error.name === "AbortError") {

@@ -134,6 +134,7 @@ agentRunBtn.addEventListener("click", async () => {
   agentState.textContent = "Agent running, this can take minutes…";
   agentOutput.textContent = "";
   setWorkspaceStatus("Agent running", "live");
+  if (typeof setPreviewBuildStatus === "function") setPreviewBuildStatus("Agent building…");
 
   try {
     const key = keyInput.value.trim();
@@ -198,6 +199,7 @@ agentRunBtn.addEventListener("click", async () => {
     agentState.textContent = `Agent error: ${error.message}`;
     setWorkspaceStatus("Agent failed", "error");
   } finally {
+    if (typeof setPreviewBuildStatus === "function") setPreviewBuildStatus("");
     agentRunning = false;
     agentRunBtn.disabled = false;
     if (doneEvent !== null && doneEvent.ok) {
