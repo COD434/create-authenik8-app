@@ -1,5 +1,5 @@
 import http from "node:http";
-import type { ServerResponse } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
@@ -34,20 +34,38 @@ function previewNotFound(res: ServerResponse): void {
   );
 }
 
+const HOP_BY_HOP = new Set([
+  "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
+  "te", "trailer", "transfer-encoding", "upgrade",
+]);
+
+function buildProxyHeaders(incoming: IncomingMessage, runPort: number): http.OutgoingHttpHeaders {
+  const headers: http.OutgoingHttpHeaders = {};
+  for (const [key, value] of Object.entries(incoming.headers)) {
+    if (HOP_BY_HOP.has(key.toLowerCase()) || value === undefined) continue;
+    if (key.toLowerCase() === "host") continue;
+    headers[key] = value;
+  }
+  headers["host"] = `127.0.0.1:${runPort}`;
+  headers["origin"] = `http://127.0.0.1:${runPort}`;
+  return headers;
+}
+
 /**
  * Proxy /preview/* to a locally running dev server. Used only for a port
  * detected from the active run's own output (loopback only). Falls back to
  * static serving when the dev server is not reachable yet.
  */
-function proxyPreview(runPort: number, url: URL, res: ServerResponse, fallback: () => void): void {
+function proxyPreview(runPort: number, url: URL, req: IncomingMessage, res: ServerResponse, fallback: () => void): void {
   const requestPath = url.pathname === "/preview" ? "/" : url.pathname.slice("/preview".length) || "/";
-  const req = http.request(
+  const method = req.method ?? "GET";
+  const upstreamReq = http.request(
     {
       hostname: "127.0.0.1",
       port: runPort,
       path: requestPath + url.search,
-      method: "GET",
-      headers: { accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" },
+      method,
+      headers: buildProxyHeaders(req, runPort),
     },
     (upstream) => {
       const status = upstream.statusCode ?? 502;
@@ -57,12 +75,24 @@ function proxyPreview(runPort: number, url: URL, res: ServerResponse, fallback: 
       upstream.pipe(res);
     },
   );
-  req.on("error", () => { if (!res.headersSent) fallback(); });
-  req.setTimeout(3000, () => { req.destroy(); if (!res.headersSent) fallback(); });
-  req.end();
+  const canFallback = method === "GET" || method === "HEAD";
+  const onFail = () => {
+    if (res.headersSent) return;
+    if (canFallback) { fallback(); return; }
+    res.writeHead(502, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+    res.end(JSON.stringify({ error: "Preview dev server unavailable" }));
+  };
+  upstreamReq.on("error", onFail);
+  upstreamReq.setTimeout(5000, () => { upstreamReq.destroy(); onFail(); });
+  if (method === "GET" || method === "HEAD") {
+    upstreamReq.end();
+  } else {
+    req.pipe(upstreamReq);
+    req.on("error", () => upstreamReq.destroy());
+  }
 }
 
-function serveStaticPreview(sandboxRoot: string, url: URL, res: ServerResponse): void {
+function serveStaticPreview(sandboxRoot: string, url: URL, res: ServerResponse, headOnly = false): void {
   let requested = "";
   if (url.pathname !== "/preview" && url.pathname !== "/preview/") {
     try {
@@ -98,9 +128,14 @@ function serveStaticPreview(sandboxRoot: string, url: URL, res: ServerResponse):
     .then((content) => {
       const type = PREVIEW_CONTENT_TYPES[path.extname(target).toLowerCase()] ?? "application/octet-stream";
       res.writeHead(200, { "content-type": type, "x-content-type-options": "nosniff", "cache-control": "no-store" });
-      res.end(content);
+      res.end(headOnly ? undefined : content);
     })
     .catch(() => previewNotFound(res));
+}
+
+function methodNotAllowed(res: ServerResponse): void {
+  res.writeHead(405, { "content-type": "application/json; charset=utf-8" });
+  res.end(JSON.stringify({ error: "Method not allowed" }));
 }
 
 /**
@@ -116,10 +151,15 @@ function serveStaticPreview(sandboxRoot: string, url: URL, res: ServerResponse):
  * The studio UI embeds this in a sandboxed iframe (opaque origin), so
  * model-written scripts cannot reach the chat or the key.
  */
-export function servePreview(sandboxRoot: string, url: URL, res: ServerResponse, runPort: number | null = null): void {
-  const serveStatic = () => serveStaticPreview(sandboxRoot, url, res);
+export function servePreview(sandboxRoot: string, url: URL, req: IncomingMessage, res: ServerResponse, runPort: number | null = null): void {
+  const method = req.method ?? "GET";
+  const serveStatic = () => serveStaticPreview(sandboxRoot, url, res, method === "HEAD");
   if (typeof runPort === "number" && Number.isInteger(runPort) && runPort > 0 && runPort < 65536) {
-    proxyPreview(runPort, url, res, serveStatic);
+    proxyPreview(runPort, url, req, res, serveStatic);
+    return;
+  }
+  if (method !== "GET" && method !== "HEAD") {
+    methodNotAllowed(res);
     return;
   }
   serveStatic();

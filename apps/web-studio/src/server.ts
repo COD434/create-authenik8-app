@@ -191,8 +191,13 @@ function handlePreview(ctx: RouteContext): boolean {
   if (ctx.url.pathname !== "/preview" && !ctx.url.pathname.startsWith("/preview/")) return false;
   // When a local dev server is running and its port is known, proxy to it
   // so fullstack apps preview live; otherwise serve static sandbox files.
-  if (ctx.req.method === "GET") servePreview(ctx.deps.sandboxRoot, ctx.url, ctx.res, ctx.session.runPort);
-  else sendJson(ctx.res, 405, { error: "Method not allowed" });
+  const method = ctx.req.method ?? "GET";
+  const isRead = method === "GET" || method === "HEAD";
+  if (isRead || ctx.session.runPort !== null) {
+    servePreview(ctx.deps.sandboxRoot, ctx.url, ctx.req, ctx.res, ctx.session.runPort);
+  } else {
+    sendJson(ctx.res, 405, { error: "Method not allowed" });
+  }
   return true;
 }
 
