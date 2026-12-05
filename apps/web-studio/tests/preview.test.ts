@@ -81,4 +81,43 @@ describe("servePreview proxy", () => {
       await close(server);
     }
   });
+
+  it("serves root index.html when present (static mode)", async () => {
+    const { writeFile, mkdir } = await import("node:fs/promises");
+    await writeFile(path.join(sandbox, "index.html"), "<!doctype html><body>root</body>", "utf8");
+    const server = http.createServer((req, res) => {
+      const url = new URL(req.url ?? "/", "http://localhost");
+      servePreview(sandbox, url, req, res, null);
+    });
+    const port = await listen(server);
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/preview/`);
+      expect(res.status).toBe(200);
+      const text = await res.text();
+      expect(text).toContain("root");
+    } finally {
+      await close(server);
+      await rm(path.join(sandbox, "index.html"), { force: true });
+    }
+  });
+
+  it("falls back to a one-level subdir index.html when root is missing", async () => {
+    const { writeFile, mkdir } = await import("node:fs/promises");
+    await mkdir(path.join(sandbox, "myapp"), { recursive: true });
+    await writeFile(path.join(sandbox, "myapp", "index.html"), "<!doctype html><body>subdir</body>", "utf8");
+    const server = http.createServer((req, res) => {
+      const url = new URL(req.url ?? "/", "http://localhost");
+      servePreview(sandbox, url, req, res, null);
+    });
+    const port = await listen(server);
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/preview/`);
+      expect(res.status).toBe(200);
+      const text = await res.text();
+      expect(text).toContain("subdir");
+    } finally {
+      await close(server);
+      await rm(path.join(sandbox, "myapp"), { recursive: true, force: true });
+    }
+  });
 });

@@ -1,6 +1,6 @@
 import http from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { readFile, stat } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
 import { resolveInsideSandbox } from "./tools.js";
@@ -92,6 +92,22 @@ function proxyPreview(runPort: number, url: URL, req: IncomingMessage, res: Serv
   }
 }
 
+async function findRootIndex(sandboxRoot: string): Promise<string | null> {
+  const root = path.join(sandboxRoot, "index.html");
+  const rootExists = await stat(root).then((s) => s.isFile()).catch(() => false);
+  if (rootExists) return root;
+  // One-level fallback: common when a project is scaffolded in a subdir.
+  let entries: Array<{ name: string; isDirectory(): boolean }> = [];
+  try { entries = await readdir(sandboxRoot, { withFileTypes: true }); } catch { return null; }
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name.startsWith(".") || entry.name === "node_modules") continue;
+    const candidate = path.join(sandboxRoot, entry.name, "index.html");
+    const ok = await stat(candidate).then((s) => s.isFile()).catch(() => false);
+    if (ok) return candidate;
+  }
+  return null;
+}
+
 function serveStaticPreview(sandboxRoot: string, url: URL, res: ServerResponse, headOnly = false): void {
   let requested = "";
   if (url.pathname !== "/preview" && url.pathname !== "/preview/") {
@@ -103,33 +119,39 @@ function serveStaticPreview(sandboxRoot: string, url: URL, res: ServerResponse, 
     }
   }
 
-  let target: string;
+  const sendFile = (file: string, content: Buffer): void => {
+    const type = PREVIEW_CONTENT_TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream";
+    res.writeHead(200, { "content-type": type, "x-content-type-options": "nosniff", "cache-control": "no-store" });
+    res.end(headOnly ? undefined : content);
+  };
+
   if (requested === "") {
-    target = path.join(sandboxRoot, "index.html");
-  } else {
-    const segments = requested.split("/");
-    if (segments.some((segment) => segment === "" || segment.startsWith("."))) {
-      previewNotFound(res);
-      return;
-    }
-    const resolved = resolveInsideSandbox(sandboxRoot, requested);
-    if (resolved === null) {
-      previewNotFound(res);
-      return;
-    }
-    target = resolved;
+    void findRootIndex(sandboxRoot)
+      .then((target) => {
+        if (target === null) { previewNotFound(res); return; }
+        return readFile(target).then((content) => sendFile(target, content));
+      })
+      .catch(() => previewNotFound(res));
+    return;
   }
 
+  const segments = requested.split("/");
+  if (segments.some((segment) => segment === "" || segment.startsWith("."))) {
+    previewNotFound(res);
+    return;
+  }
+  const resolved = resolveInsideSandbox(sandboxRoot, requested);
+  if (resolved === null) {
+    previewNotFound(res);
+    return;
+  }
+  let target = resolved;
   void stat(target)
     .then((info) => {
       if (info.isDirectory()) target = path.join(target, "index.html");
       return readFile(target);
     })
-    .then((content) => {
-      const type = PREVIEW_CONTENT_TYPES[path.extname(target).toLowerCase()] ?? "application/octet-stream";
-      res.writeHead(200, { "content-type": type, "x-content-type-options": "nosniff", "cache-control": "no-store" });
-      res.end(headOnly ? undefined : content);
-    })
+    .then((content) => sendFile(target, content))
     .catch(() => previewNotFound(res));
 }
 
