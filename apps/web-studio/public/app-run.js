@@ -321,6 +321,7 @@ function handleToolStartEvent(ev, ctx) {
   if (ctx.msgModel) { ctx.msgModel.blocks.push({ id: ev.tool.id || ctx.nextBlockId(), type: "tool_use", status: "running", name: ev.tool.name, arguments: ev.tool.arguments ?? "" }); ctx.attachMsgModel(); }
 }
 let previewRefreshTimer = 0;
+let pendingAutoRun = false;
 function schedulePreviewRefresh() {
   window.clearTimeout(previewRefreshTimer);
   previewRefreshTimer = window.setTimeout(() => {
@@ -337,10 +338,27 @@ function htmlLooksReady(toolName, parsed) {
   return /<body[^>]*>[\s\S]*\S[\s\S]*<\/body>/i.test(content);
 }
 
+function maybeAutoRunAfterBuild() {
+  if (!pendingAutoRun) return;
+  if (typeof runPhase !== "undefined" && runPhase !== "idle") { pendingAutoRun = false; return; }
+  if (runOverlay && !runOverlay.hidden) { pendingAutoRun = false; return; }
+  pendingAutoRun = false;
+  setWorkspaceStatus("Starting preview…", "busy");
+  void startRun();
+}
+
 function maybePreviewAfterTool(tool) {
   if (!tool || tool.ok !== true) return;
-  if (typeof runPhase !== "undefined" && runPhase !== "idle") return;
   const name = tool.name;
+  // Auto-run fullstack projects once the build produced a package.json.
+  try {
+    const parsedArgs = JSON.parse(tool.arguments || "{}");
+    const target = typeof parsedArgs.path === "string" ? parsedArgs.path.toLowerCase() : "";
+    if ((name === "write_file" || name === "edit_file" || name === "create_file") && /(^|\/)package\.json$/.test(target)) {
+      pendingAutoRun = true;
+    }
+  } catch { /* ignore */ }
+  if (typeof runPhase !== "undefined" && runPhase !== "idle") return;
   if (name === "scaffold_web_ui") {
     if (typeof setPreviewBuildStatus === "function") setPreviewBuildStatus("Updating preview…");
     if (!previewPane.classList.contains("open")) {
@@ -378,7 +396,6 @@ function handleToolEndEvent(ev, ctx) {
   setToolRecord(toolLine, ev.tool);
   if (ev.tool.patches && ev.tool.patches.length > 0) { const patchesSection = document.createElement("div"); patchesSection.className = "diff-view"; renderDiffs(patchesSection, ev.tool.patches); toolLine.querySelector(".tool-body").appendChild(patchesSection); }
   if (typeof ev.tool.childId === "string") { const transcriptId = subagentLogId(ev.tool.name, ev.tool.childId); if (transcriptId !== null) { const link = document.createElement("button"); link.type = "button"; link.className = "tool-transcript-link"; link.textContent = "View transcript"; link.title = "Open transcript " + transcriptId; link.addEventListener("click", () => openSubagentTranscriptFromTool(transcriptId, link)); toolLine.querySelector(".tool-body").appendChild(link); } }
-  maybePreviewAfterTool(ev.tool);
 }
 function handleErrorEvent(ev, ctx) {
   finishAssistantText(ctx); finishReasoning(ctx); ctx.outcome = "failed"; ctx.finished = true;
@@ -386,15 +403,15 @@ function handleErrorEvent(ev, ctx) {
   if (!ctx.timelineActive || !hasStudioError) addMessage("system-error", ev.message);
 }
 function handleChatRunEvent(ev, ctx) {
-  if (ev.type === "round") { if (ev.round <= ctx.lastRound || ev.round > 1) { finishReasoning(ctx); finishAssistantText(ctx); startAssistantBlock(ctx); ctx.roundHasText = false; ctx.sawReasoningThisRound = false; } ctx.lastRound = ev.round; }
+  if (ev.type === "round") { if (ev.round === 1) { pendingAutoRun = false; } if (ev.round <= ctx.lastRound || ev.round > 1) { finishReasoning(ctx); finishAssistantText(ctx); startAssistantBlock(ctx); ctx.roundHasText = false; ctx.sawReasoningThisRound = false; } ctx.lastRound = ev.round; }
   else if (ev.type === "reasoning") appendReasoning(ctx, ev.text);
   else if (ev.type === "delta") { finishReasoning(ctx); queueDelta(ctx, ev.text); }
   else if (ev.type === "tool_start") handleToolStartEvent(ev, ctx);
   else if (ev.type === "tool_end") handleToolEndEvent(ev, ctx);
   else if (ev.type === "plan") renderPlan(ev.plan);
   else if (ev.type === "usage") ctx.usage = ev.usage;
-  else if (ev.type === "done") { ctx.finished = true; finishAssistantText(ctx); usageLine.textContent = ctx.usage ? ctx.model + " · " + ctx.usage.totalTokens + " tokens · " + (ctx.usage.costUsd === null ? "free tier" : "$" + ctx.usage.costUsd.toFixed(6)) : ctx.model;  if (typeof setPreviewBuildStatus === "function") setPreviewBuildStatus(""); }
-  else if (ev.type === "error") { if (typeof setPreviewBuildStatus === "function") setPreviewBuildStatus(""); handleErrorEvent(ev, ctx); }
+  else if (ev.type === "done") { ctx.finished = true; finishAssistantText(ctx); usageLine.textContent = ctx.usage ? ctx.model + " · " + ctx.usage.totalTokens + " tokens · " + (ctx.usage.costUsd === null ? "free tier" : "$" + ctx.usage.costUsd.toFixed(6)) : ctx.model;  if (typeof setPreviewBuildStatus === "function") setPreviewBuildStatus("");  maybeAutoRunAfterBuild(); }
+  else if (ev.type === "error") { pendingAutoRun = false; if (typeof setPreviewBuildStatus === "function") setPreviewBuildStatus(""); handleErrorEvent(ev, ctx); }
   else if (ev.type === "note") { finishAssistantText(ctx); if (!window.STUDIO_EXECUTION_TIMELINE) addMessage("system", ev.text); }
   else if (ev.type === "compaction") { finishAssistantText(ctx); if (!window.STUDIO_EXECUTION_TIMELINE) addMessage("system", "Context compacted: " + ev.pruned + " older tool result" + (ev.pruned === 1 ? "" : "s") + " summarized to stay within the model budget."); }
 }
