@@ -307,4 +307,14 @@ describe("scaffold_web_ui tool", () => {
     expect(css).toContain(".app-shell");
     expect(css).toContain(".data-table");
   });
+
+  it("creates an Authenik8 design bundle that passes design_audit", async () => {
+    const outcome = await executeTool("scaffold_web_ui", JSON.stringify({ path: "audited", name: "Acme" }), sandbox);
+    expect(outcome.ok).toBe(true);
+    expect(outcome.result).toContain("design/tokens.json");
+    const audit = await executeTool("design_audit", JSON.stringify({ path: "audited/design" }), sandbox);
+    expect(audit.ok).toBe(true);
+    expect(audit.result).toContain("A8-DS-001");
+    expect(audit.result).toContain("A8-DS-004");
+  });
 });

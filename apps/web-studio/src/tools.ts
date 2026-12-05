@@ -53,6 +53,7 @@ const scaffoldArgsSchema = z.object({
   name: z.string().max(80).optional(),
   force: z.boolean().optional(),
   variant: z.enum(["landing", "dashboard"]).optional(),
+  includeDesignSystem: z.boolean().optional(),
 });
 
 export const toolDefinitions: ToolDefinition[] = [
@@ -90,7 +91,7 @@ export const toolDefinitions: ToolDefinition[] = [
   {
     name: "scaffold_web_ui",
     description:
-      "Create a polished, previewable static web UI starter (index.html + styles.css) with Authenik8-style design tokens (CSS custom properties), responsive layout, and accessible focus states. Use for a new web app/site before adding features. Does not overwrite existing files unless force is true.",
+      "Create a polished, previewable static web UI starter (index.html + styles.css) with Authenik8-style design tokens (CSS custom properties), responsive layout, and accessible focus states. Also creates a passing design/tokens.json + DESIGN.md bundle by default. Use for a new web app/site before adding features. Does not overwrite existing files unless force is true.",
     parameters: {
       type: "object",
       properties: {
@@ -98,6 +99,7 @@ export const toolDefinitions: ToolDefinition[] = [
         name: { type: "string", description: "App/site name to place in the shell (optional)." },
         force: { type: "boolean", description: "Overwrite existing index.html/styles.css (default false)." },
         variant: { type: "string", description: "Starter layout: 'landing' (marketing/site) or 'dashboard' (app UI). Defaults to 'landing'." },
+        includeDesignSystem: { type: "boolean", description: "Also create design/tokens.json + DESIGN.md (default true)." },
       },
     },
   },
@@ -429,6 +431,51 @@ function starterIndexHtml(appName: string, variant: "landing" | "dashboard"): st
   return template.replaceAll("{{APP_NAME}}", safe);
 }
 
+function starterDesignTokens(appName: string): string {
+  return JSON.stringify({
+    schemaVersion: 1,
+    name: appName,
+    color: {
+      groups: {
+        base: { bg: "#0B0F14", surface: "#121826", text: "#E8EDF5", muted: "#9AA7B8", line: "#26324A" },
+        brand: { accent: "#5EE2A0", accentInk: "#072315" },
+      },
+      contrastPairs: [
+        { foreground: "color.base.text", background: "color.base.bg", kind: "body" },
+        { foreground: "color.base.text", background: "color.base.surface", kind: "body" },
+        { foreground: "color.brand.accentInk", background: "color.brand.accent", kind: "body" },
+      ],
+    },
+    typography: { family: "ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif", scale: { body: "16px", heading: "36px" } },
+    spacing: { scale: { sm: "8px", md: "16px", lg: "24px", xl: "40px" } },
+  }, null, 2) + "\n";
+}
+
+function starterDesignMd(appName: string): string {
+  return `# ${appName} Design System
+
+## Brand
+- Product: ${appName}
+- Voice: clear, confident, practical
+
+## Palette
+- Background: #0B0F14
+- Surface: #121826
+- Text: #E8EDF5
+- Muted: #9AA7B8
+- Accent: #5EE2A0
+- Accent ink: #072315
+
+## Typography
+- Font: ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif
+- Body: 16px
+- Heading: 36px
+
+## Spacing
+- 8px / 16px / 24px / 40px
+`;
+}
+
 const STARTER_STYLES = `/* Authenik8 starter design tokens */
 :root {
   --bg: #0b0f14;
@@ -564,12 +611,18 @@ async function scaffoldWebUiHandler(args: unknown, sandboxRoot: string): Promise
   const appName = (parsed.name ?? "New App").trim() || "New App";
   const force = parsed.force === true;
   const variant = parsed.variant === "dashboard" ? "dashboard" : "landing";
+  const includeDesignSystem = parsed.includeDesignSystem !== false;
   await mkdir(dir, { recursive: true });
 
   const files: Array<{ file: string; label: string; content: string }> = [
     { file: path.join(dir, "index.html"), label: "index.html", content: starterIndexHtml(appName, variant) },
     { file: path.join(dir, "styles.css"), label: "styles.css", content: STARTER_STYLES },
   ];
+  if (includeDesignSystem) {
+    await mkdir(path.join(dir, "design"), { recursive: true });
+    files.push({ file: path.join(dir, "design", "tokens.json"), label: "design/tokens.json", content: starterDesignTokens(appName) });
+    files.push({ file: path.join(dir, "design", "DESIGN.md"), label: "design/DESIGN.md", content: starterDesignMd(appName) });
+  }
 
   const created: string[] = [];
   const skipped: string[] = [];
