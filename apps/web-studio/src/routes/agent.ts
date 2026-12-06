@@ -109,7 +109,7 @@ const AGENT_BRIEF_PREAMBLE = [
   "Authenik8 design system is mandatory for every UI you build. Do not ship ad-hoc styling.",
   "Before building UI, create a design token file (tokens.json or a clear CSS token block) with color, spacing (8px scale), typography, radius, and shadow tokens, and a short DESIGN.md that states the brand direction.",
   "Use those tokens everywhere (CSS custom properties/components), keep contrast accessible, focus states visible, and layout responsive.",
-  "Run design_audit after creating or changing design tokens/styles and fix failures before finishing.",
+  "Run design_audit after creating or changing design tokens/styles and fix failures before finishing. If design_audit is not available as a command in this environment, still create tokens.json + DESIGN.md and make sure all styles use tokens.",
   "Design quality matters: polished, modern interface (clear hierarchy, spacing, typography, real product copy, not lorem ipsum). For a web app or site, create a previewable entry (index.html/app shell) early so progress is visible, then iterate.",
   "For generated React UI, follow apps/web-studio/ASTRYX_UI_INTELLIGENCE.md: default to Astryx when compatible (React 19+); inspect project and run installed @astryxdesign/cli init/docs before coding; use only version-verified APIs/components/tokens; plan states before implementation; apply brand via documented theme tokens. If not React-compatible, use the Authenik8 tokenized HTML/CSS baseline (still mandatory).",
   CANON_BUILD_PROMPT,
