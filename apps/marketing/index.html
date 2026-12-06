@@ -197,6 +197,13 @@ a.chip:hover{border-color:var(--forest);color:var(--forest);transform:translateY
 .o-core img{width:38px;height:38px}
 .o-core::before{content:'';position:absolute;inset:-9px;border-radius:30px;border:1px solid rgba(57,201,120,.4);animation:pulse 2.6s ease-in-out infinite}
 .o-cap{font-family:var(--font-m);font-size:.66rem;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.o-tip-btn{appearance:none;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;position:relative}
+.o-tip-btn:focus-visible{outline:2px solid var(--forest);outline-offset:3px}
+.o-tip{position:absolute;left:50%;bottom:calc(100% + 10px);transform:translateX(-50%) translateY(4px);background:#1a1612;color:#fff;padding:7px 10px;border-radius:10px;box-shadow:0 10px 24px -14px rgba(0,0,0,.55);font-size:11px;line-height:1.25;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .16s ease,transform .16s ease;z-index:5;text-align:center}
+.o-tip strong{display:block;font-size:11px;font-weight:700;color:#fff}
+.o-tip span{display:block;font-size:10px;color:rgba(255,255,255,.82);margin-top:2px}
+.o-tip::after{content:"";position:absolute;left:50%;top:100%;width:8px;height:8px;background:#1a1612;transform:translateX(-50%) rotate(45deg);margin-top:-4px}
+.o-sat:hover .o-tip,.o-sat:focus-within .o-tip,.o-sat.is-tip-open .o-tip{opacity:1;transform:translateX(-50%) translateY(0)}
 .orbit.paused .o-spin,.orbit.paused .o-ico{animation-play-state:paused}
 @keyframes orb{to{transform:rotate(360deg)}}
 @keyframes orbC{from{transform:rotate(calc(var(--a) * -1))}to{transform:rotate(calc(var(--a) * -1 - 360deg))}}
@@ -401,22 +408,22 @@ a.chip:hover{border-color:var(--forest);color:var(--forest);transform:translateY
       <p class="hero-note rv" style="--d:.24s">Runs <b>on your computer</b>. Use your own AI key. No tracking.</p>
     </div>
 
-    <div class="orbit-wrap rv" style="--d:.2s" aria-hidden="true">
+    <div class="orbit-wrap rv" style="--d:.2s">
       <div class="orbit" id="orbit">
         <div class="o-ring"></div>
         <div class="o-ring r2"></div>
         <div class="o-spin s1">
-          <div class="o-sat" style="--a:0deg"><span class="o-ico"><img src="assets/integrations/github.png" alt="" width="22" height="22"></span></div>
-          <div class="o-sat" style="--a:90deg"><span class="o-ico"><img src="assets/integrations/supabase.png" alt="" width="22" height="22"></span></div>
-          <div class="o-sat" style="--a:180deg"><span class="o-ico"><img src="assets/integrations/vercel.png?v=2" alt="" width="22" height="22"></span></div>
-          <div class="o-sat" style="--a:270deg"><span class="o-ico"><img src="assets/integrations/netlify.png" alt="" width="22" height="22"></span></div>
+          <div class="o-sat" style="--a:0deg"><button type="button" class="o-ico o-tip-btn" aria-label="GitHub"><img src="assets/integrations/github.png" alt="" width="22" height="22"><span class="o-tip"><strong>GitHub</strong><span>Save your code</span></span></button></div>
+          <div class="o-sat" style="--a:90deg"><button type="button" class="o-ico o-tip-btn" aria-label="Supabase"><img src="assets/integrations/supabase.png" alt="" width="22" height="22"><span class="o-tip"><strong>Supabase</strong><span>App data and login</span></span></button></div>
+          <div class="o-sat" style="--a:180deg"><button type="button" class="o-ico o-tip-btn" aria-label="Vercel"><img src="assets/integrations/vercel.png?v=2" alt="" width="22" height="22"><span class="o-tip"><strong>Vercel</strong><span>Put your app online</span></span></button></div>
+          <div class="o-sat" style="--a:270deg"><button type="button" class="o-ico o-tip-btn" aria-label="Netlify"><img src="assets/integrations/netlify.png" alt="" width="22" height="22"><span class="o-tip"><strong>Netlify</strong><span>Put your app online</span></span></button></div>
         </div>
         <div class="o-spin s2">
-          <div class="o-sat" style="--a:0deg"><span class="o-ico"><img src="assets/integrations/opencode.png" alt="" width="22" height="22"></span></div>
-          <div class="o-sat" style="--a:120deg"><span class="o-ico"><img src="assets/integrations/openrouter.png" alt="" width="22" height="22"></span></div>
-          <div class="o-sat" style="--a:240deg"><span class="o-ico"><img src="assets/integrations/coderabbit.png" alt="" width="22" height="22"></span></div>
+          <div class="o-sat" style="--a:0deg"><button type="button" class="o-ico o-tip-btn" aria-label="OpenCode"><img src="assets/integrations/opencode.png" alt="" width="22" height="22"><span class="o-tip"><strong>OpenCode</strong><span>AI builder</span></span></button></div>
+          <div class="o-sat" style="--a:120deg"><button type="button" class="o-ico o-tip-btn" aria-label="OpenRouter"><img src="assets/integrations/openrouter.png" alt="" width="22" height="22"><span class="o-tip"><strong>OpenRouter</strong><span>Connect AI models</span></span></button></div>
+          <div class="o-sat" style="--a:240deg"><button type="button" class="o-ico o-tip-btn" aria-label="CodeRabbit"><img src="assets/integrations/coderabbit.png" alt="" width="22" height="22"><span class="o-tip"><strong>CodeRabbit</strong><span>Code review</span></span></button></div>
         </div>
-        <div class="o-core"><img src="authenik8-mark.svg" alt="" width="38" height="38"></div>
+        <div class="o-core"><img src="authenik8-mark.svg" alt="Authenik8" width="38" height="38"></div>
       </div>
       <p class="o-cap">Your tools. One sign-in system.</p>
     </div>
@@ -858,6 +865,31 @@ if(orbit && 'IntersectionObserver' in window){
   new IntersectionObserver(function(en){
     en.forEach(function(e){ orbit.classList.toggle('paused', !e.isIntersecting); });
   },{threshold:.05}).observe(orbit);
+}
+
+/* ---------- orbit icon tooltips (hover + tap) ---------- */
+if(orbit){
+  var tipSats = orbit.querySelectorAll('.o-sat');
+  function closeOrbitTips(except){
+    tipSats.forEach(function(s){ if(s !== except) s.classList.remove('is-tip-open'); });
+  }
+  tipSats.forEach(function(sat){
+    var btn = sat.querySelector('.o-tip-btn');
+    if(!btn) return;
+    btn.addEventListener('click', function(e){
+      e.preventDefault();
+      e.stopPropagation();
+      var open = sat.classList.contains('is-tip-open');
+      closeOrbitTips(sat);
+      sat.classList.toggle('is-tip-open', !open);
+    });
+  });
+  document.addEventListener('click', function(e){
+    if(!orbit.contains(e.target)) closeOrbitTips();
+  });
+  document.addEventListener('keydown', function(e){
+    if(e.key === 'Escape') closeOrbitTips();
+  });
 }
 
 /* ---------- agent-trust toggle (builders / business outcomes) ---------- */
