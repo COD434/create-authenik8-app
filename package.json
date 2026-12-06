@@ -33,7 +33,7 @@
   },
   "dependencies": {
     "@inquirer/core": "^11.2.1",
-    "authenik8-core": "2.0.7",
+    "authenik8-core": "2.0.9",
     "chalk": "^6.0.0",
     "fs-extra": "^11.3.4",
     "inquirer": "^12.11.1",

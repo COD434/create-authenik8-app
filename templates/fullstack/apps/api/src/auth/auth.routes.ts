@@ -5,6 +5,7 @@ import { requireAllowedOrigin } from "../middleware/origin.js";
 import {
   csrfTokenController,
   forgotPasswordController,
+  jwksController,
   loginController,
   logoutController,
   meController,
@@ -23,6 +24,7 @@ import {
 export const authRoutes = Router();
 
 authRoutes.get("/csrf", csrfTokenController);
+authRoutes.get("/.well-known/jwks.json", jwksController);
 authRoutes.post("/register", requireAllowedOrigin, requireCsrf, registerController);
 // These routes are mounted after authenik8-core's global Redis-backed limiter.
 // codeql[js/missing-rate-limiting]

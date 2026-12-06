@@ -29,10 +29,16 @@ import {
   verifyEmail,
 } from "./auth.service.js";
 import { prisma } from "../config/prisma.js";
+import { getAuthenik8 } from "./authenik8.js";
 
 export const csrfTokenController = asyncHandler(async (req, res) => {
   res.set("Cache-Control", "no-store");
   res.json({ csrfToken: issueCsrfToken(req, res) });
+});
+
+export const jwksController = asyncHandler(async (_req, res) => {
+  res.set("Cache-Control", "public, max-age=300");
+  res.json(getAuthenik8().getJwks());
 });
 
 export const registerController = asyncHandler(async (req, res) => {

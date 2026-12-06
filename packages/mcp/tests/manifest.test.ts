@@ -73,7 +73,7 @@ describe("manifest contract (mirrored v1 schema)", () => {
       schemaVersion: 1,
       projectName: "plain",
       generatedBy: { package: "create-authenik8-app", version: "2.4.4" },
-      engine: { package: "authenik8-core", version: "2.0.7" },
+      engine: { package: "authenik8-core", version: "2.0.9" },
       preset: "base",
       packageManager: "npm",
       runtime: "node",

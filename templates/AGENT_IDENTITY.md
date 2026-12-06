@@ -70,11 +70,14 @@ any application permission model.
 const auth = await createAuthenik8({
   // jwt, Redis, and refresh configuration omitted
   agent: {
+    maxDelegationTtlSeconds: 900, // optional cap (never exceeds human token TTL)
+    maxDelegationDepth: 1,        // 1=user->agent; increase for bounded chaining
     resolveAgent: async (agentId) => agentRepository.findActive(agentId),
-    authorizeDelegation: async ({ user, agent, requestedScopes }) =>
-      user.role === "admin" &&
+    authorizeDelegation: async ({ user, agent, requestedScopes, requestedTtlSeconds }) =>
+      user?.role === "admin" &&
       agent.agentId === "build-worker" &&
-      requestedScopes.every((scope) => scope === "tasks:read"),
+      requestedScopes.every((scope) => scope === "tasks:read") &&
+      requestedTtlSeconds <= 900,
   },
 });
 
@@ -86,8 +89,28 @@ const delegated = await auth.agent!.issueDelegatedToken({
 ```
 
 The token identifies the user as the subject and the agent as the acting party.
-Its `actorChain` records both actors. Revoking the originating human session
-immediately invalidates the delegated token.
+Its `actorChain` records both actors. Delegated TTL is attenuated to
+`min(config max, remaining human token lifetime)`. Revoking the originating
+human session immediately invalidates the delegated token.
+
+## Chain agent-to-agent delegation (bounded)
+
+For multi-agent workflows, a delegator agent can pass attenuated authority to a
+sub-agent. Chaining is fail-closed (`authorizeDelegation` required) and bounded
+by `maxDelegationDepth`.
+
+```ts
+const chained = await auth.agent!.issueChainedToken({
+  agentId: "sub-worker",
+  delegatorToken: delegated.accessToken,
+  scopes: ["tasks:read"], // must be a subset of delegator scopes
+});
+```
+
+Rules: scopes and TTL can only shrink at each hop; upstream agent revocation
+invalidates downstream tokens (revocation inheritance); human-rooted chains
+remain invalid when the human session is revoked. Agent-rooted M2M chains are
+also supported (no human session required, but policy must allow).
 
 ## Revoke agent access
 
@@ -110,4 +133,7 @@ verification.
   Redis revocation. Security-sensitive APIs should use the session-aware SDK
   middleware or a trusted introspection boundary.
 - A delegated token never outlives the authority of its originating human
-  session.
+  session or the configured delegation TTL.
+- For provable security evidence, configure `audit.signingSecret` so emitted
+  audit events carry an HMAC signature/hash chain (verify with
+  `verifyAuditEventIntegrity`). Store audit events in an app-owned durable sink.

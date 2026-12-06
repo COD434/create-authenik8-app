@@ -53,6 +53,16 @@ const schema = z.object({
   AUTHENIK8_ISSUER: z.string().url(),
   AUTHENIK8_AUDIENCE: z.string().min(1),
   AUTHENIK8_AGENTS: agentRegistry,
+  AUTHENIK8_REDIS_KEY_PREFIX: z.string().trim().min(1).max(128).optional(),
+  AUTHENIK8_MAX_DELEGATION_DEPTH: z.preprocess(
+    (value) => value === "" || value === undefined ? 1 : value,
+    z.coerce.number().int().min(1).max(8),
+  ),
+  AUTHENIK8_MAX_DELEGATION_TTL_SECONDS: z.preprocess(
+    (value) => value === "" || value === undefined ? undefined : value,
+    z.coerce.number().int().min(60).max(3600).optional(),
+  ),
+  AUTHENIK8_AUDIT_SIGNING_SECRET: z.string().min(32).max(4096).optional(),
   REFRESH_SECRET: z.string().min(32),
   COOKIE_SECURE: booleanString.default(false),
   TRUSTED_PROXY_CIDRS: commaSeparatedStrings,
