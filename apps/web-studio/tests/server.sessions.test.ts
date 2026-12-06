@@ -1,9 +1,10 @@
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
 import { SessionLog } from "../src/session-log.js";
-import { DEFAULT_SESSION_ID, sessionLogPath } from "../src/session-store.js";
+import { DEFAULT_SESSION_ID, sessionLogPath, sessionWorkspaceRoot } from "../src/session-store.js";
 import {
   KEY,
   agentCalls,
@@ -116,5 +117,35 @@ describe("session switcher", () => {
     resolveRun(agentSuccess);
     await run;
     expect((await activate(DEFAULT_SESSION_ID)).status).toBe(200);
+  });
+
+  it("gives each session its own preview workspace", async () => {
+    expect((await activate(DEFAULT_SESSION_ID)).status).toBe(200);
+
+    await mkdir(sandbox, { recursive: true });
+    await writeFile(path.join(sandbox, "index.html"), "<h1>default-preview</h1>", "utf8");
+    const defaultPreview = await (await fetch(`${base}/preview/`)).text();
+    expect(defaultPreview).toContain("default-preview");
+
+    const created = await fetch(`${base}/api/sessions`, { method: "POST" });
+    expect(created.status).toBe(201);
+    const { id } = await created.json() as { id: string };
+
+    // New session starts with an empty workspace: it must NOT show the default app.
+    const freshPreview = await fetch(`${base}/preview/`);
+    expect(freshPreview.status).toBe(404);
+
+    const freshWorkspace = sessionWorkspaceRoot(sandbox, id);
+    await mkdir(freshWorkspace, { recursive: true });
+    await writeFile(path.join(freshWorkspace, "index.html"), "<h1>session-two</h1>", "utf8");
+    const sessionPreview = await (await fetch(`${base}/preview/`)).text();
+    expect(sessionPreview).toContain("session-two");
+    expect(sessionPreview).not.toContain("default-preview");
+
+    // Switching back restores the default session's preview.
+    expect((await activate(DEFAULT_SESSION_ID)).status).toBe(200);
+    const back = await (await fetch(`${base}/preview/`)).text();
+    expect(back).toContain("default-preview");
+    expect(back).not.toContain("session-two");
   });
 });

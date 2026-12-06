@@ -5,5 +5,5 @@ dist/
 .env.*
 !.env.example
 coverage/
-.studio-sandbox/
+.studio-sandbox*/
 .vercel/

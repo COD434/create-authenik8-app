@@ -70,7 +70,7 @@ function sendIntegrationFailure(res: RouteContext["res"], error: unknown): boole
  * request body and is never logged or echoed back.
  */
 async function applySupabaseEnv(
-  deps: RouteContext["deps"],
+  workspaceRoot: string,
   url: string,
   anonKey: string,
   databaseUrl: string | null,
@@ -83,7 +83,7 @@ async function applySupabaseEnv(
     values.DATABASE_URL = databaseUrl;
     values.AUTHENIK8_LOCAL_DATABASE = "external";
   }
-  return writeProjectEnv(deps.sandboxRoot, values);
+  return writeProjectEnv(workspaceRoot, values);
 }
 
 /**
@@ -104,7 +104,7 @@ function runSchemaPush(ctx: RouteContext): Promise<void> {
 
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [npmCli, "run", "db:migrate"], {
-      cwd: deps.sandboxRoot,
+      cwd: ctx.workspaceRoot,
       windowsHide: true,
       signal: abort.signal,
     });
@@ -155,14 +155,14 @@ async function connectSupabase(ctx: RouteContext): Promise<void> {
   try {
     const database = parsed.data.databaseUrl?.trim() ? parseDatabaseUrl(parsed.data.databaseUrl) : null;
     const target = await verifySupabase({ url: parsed.data.url, key: parsed.data.anonKey, fetch: ctx.deps.integrationFetch ?? fetch });
-    const write = parsed.data.apply === true ? await applySupabaseEnv(ctx.deps, target.url, parsed.data.anonKey.trim(), database?.url ?? null) : null;
+    const write = parsed.data.apply === true ? await applySupabaseEnv(ctx.workspaceRoot, target.url, parsed.data.anonKey.trim(), database?.url ?? null) : null;
     if (parsed.data.deploy === true) { await streamSupabaseConnectDeploy(ctx, target, database, write !== null); return; }
     sendJson(ctx.res, 200, {
       ok: true, verified: true, applied: write !== null,
       supabase: { url: target.url, keyKind: target.keyKind, projectRef: target.projectRef },
       database: supabaseDatabaseInfo(database),
       ...(write === null ? {} : { env: { keys: write.keys, replaced: write.replaced, added: write.added } }),
-      status: await readIntegrationStatus(ctx.deps.sandboxRoot),
+      status: await readIntegrationStatus(ctx.workspaceRoot),
     });
   } catch (error) {
     if (!sendIntegrationFailure(ctx.res, error)) throw error;
@@ -193,7 +193,7 @@ async function deployVercel(ctx: RouteContext): Promise<void> {
   try {
     const result = await deployStaticToVercel({
       signal: abort.signal,
-      sandboxRoot: deps.sandboxRoot,
+      sandboxRoot: ctx.workspaceRoot,
       token: parsed.data.token,
       name: parsed.data.name ?? "",
       fetch: deps.integrationFetch ?? fetch,
@@ -250,7 +250,7 @@ async function deployNetlify(ctx: RouteContext): Promise<void> {
   const stream = createDeploymentStream(res, abort.signal);
   try {
     const result = await deployStaticToNetlify({
-      sandboxRoot: deps.sandboxRoot,
+      sandboxRoot: ctx.workspaceRoot,
       token: parsed.data.token,
       name: parsed.data.name ?? "",
       siteId: parsed.data.siteId ?? "",

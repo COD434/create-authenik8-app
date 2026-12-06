@@ -2,6 +2,59 @@
 
 const previewPane = document.getElementById("preview-pane");
 const previewFrame = document.getElementById("preview-frame");
+const previewBuildStatus = document.getElementById("preview-build-status");
+
+let previewBuildStatusTimer = 0;
+function setPreviewBuildStatus(text) {
+  if (!previewBuildStatus) return;
+  window.clearTimeout(previewBuildStatusTimer);
+  if (typeof text === "string" && text.length > 0) {
+    previewBuildStatus.textContent = text;
+    previewBuildStatus.hidden = false;
+  } else {
+    previewBuildStatus.textContent = "Building…";
+    previewBuildStatus.hidden = true;
+  }
+}
+
+function markPreviewUpdated() {
+  if (!previewBuildStatus) return;
+  window.clearTimeout(previewBuildStatusTimer);
+  const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  previewBuildStatus.textContent = `Preview updated ${time}`;
+  previewBuildStatus.hidden = false;
+  previewBuildStatusTimer = window.setTimeout(() => {
+    if (previewBuildStatus && previewBuildStatus.textContent.startsWith("Preview updated")) {
+      previewBuildStatus.hidden = true;
+    }
+  }, 4000);
+}
+
+async function checkPreviewReady() {
+  try {
+    const res = await fetch(`/preview/?t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) {
+      if (previewBuildStatus && previewBuildStatus.textContent === "Updating preview…") return false;
+      setPreviewBuildStatus("Preview not ready yet");
+      return false;
+    }
+    const ct = (res.headers.get("content-type") || "").toLowerCase();
+    if (ct.includes("text/html")) {
+      const text = await res.text();
+      if (text.includes("Your preview will appear here.") || text.includes("Nothing here yet - ask the assistant to build it.")) {
+        if (previewBuildStatus && previewBuildStatus.textContent === "Updating preview…") return false;
+        setPreviewBuildStatus("Waiting for first build…");
+        return false;
+      }
+    }
+    markPreviewUpdated();
+    return true;
+  } catch {
+    if (previewBuildStatus && previewBuildStatus.textContent === "Updating preview…") return false;
+    setPreviewBuildStatus("Preview not ready yet");
+    return false;
+  }
+}
 
 function showPreview() {
   previewPane.classList.add("open");
@@ -9,6 +62,7 @@ function showPreview() {
   previewFrame.src = `/preview/?t=${Date.now()}`;
   setActiveNav("preview-btn", true);
   refreshIdleStatus();
+  void checkPreviewReady();
 }
 
 function hidePreview() {

@@ -456,7 +456,8 @@ function syncModelInfo() {
     : "Free · tool capable";
 }
 
-keyInput.addEventListener("change", loadModels);
+keyInput.addEventListener("input", syncKeyState);
+keyInput.addEventListener("change", () => { syncKeyState(); void loadModels(); });
 modelSelect.addEventListener("change", syncModelInfo);
 // Browse immediately on load, with no key anywhere in the flow.
 void loadModels();

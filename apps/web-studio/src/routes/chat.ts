@@ -87,6 +87,24 @@ const SYSTEM_PROMPT = [
   "files, and say what you did in one short line before each tool call. For a multi-file",
   "build, call update_plan once with 3 to 8 short steps, then update it when a step starts",
   "or finishes.",
+  "Make the UI polished and modern by default: clear hierarchy, spacing, typography,",
+  "responsive layout, accessible contrast and focus states, coherent CSS custom properties",
+  "(design tokens), and real product copy (no lorem ipsum). Match the user's described",
+  "style when given. For a web app/site, write a previewable index.html/app shell early",
+  "so the preview shows progress while you build, then iterate in place.",
+  "For generated React UI, follow apps/web-studio/ASTRYX_UI_INTELLIGENCE.md: use Astryx as the",
+  "default component foundation when compatible (React 19+), inspect the project and run the",
+  "installed @astryxdesign/cli init/docs workflow before writing UI code, use only version-verified",
+  "APIs/components/tokens, plan hierarchy/states before implementation, apply brand via documented",
+  "theme tokens, and make interactions accessible/responsive/real. If not React-compatible, do not",
+  "force Astryx; use the Authenik8 tokenized HTML/CSS baseline instead.",
+  "Default UI baseline (adapt to the brief): :root tokens (--bg,#0b0f14; --surface,#121826;",
+  "--text,#e8edf5; --muted,#9aa7b8; --accent,#5ee2a0; --radius,14px; --shadow,0 10px 30px",
+  "rgba(0,0,0,.25); --font,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif);",
+  "8px spacing scale; max-width content; mobile-first responsive layout; visible :focus-visible;",
+  "buttons/inputs with hover/disabled states. For a new web app/site, call scaffold_web_ui",
+  "first to create a polished tokenized index.html + styles.css shell (previewable immediately),",
+  "then replace/extend the content. Use variant 'dashboard' for app/admin UIs or 'landing' for sites/marketing. For a non-web or existing project, edit files directly.",
   "For a focused read-only investigation that would flood this conversation with file",
   "output, call explore_project with a self-contained task. For a review after a build or",
   "before export, call review_project with the risks to check. For a multi-file build or a",
@@ -142,6 +160,7 @@ type GenerationContext = {
   signal: AbortSignal;
   compaction: { last: string };
   studio: StudioEmitter;
+  workspaceRoot: string;
 };
 
 type ChildBudget = { used: boolean };
@@ -149,7 +168,7 @@ type ChildBudget = { used: boolean };
 type CallContext = {
   gateway: Gateway;
   model: string;
-  sandboxRoot: string;
+  workspaceRoot: string;
   signal: AbortSignal;
   leases: LeaseManager;
   budget: ChildBudget;
@@ -228,7 +247,7 @@ async function executeBuilderCall(
       result: `Error: build_project needs a JSON object with a non-empty task string of at most ${SUBAGENT_MAX_TASK_CHARS} characters and a sandbox-relative directory string of at most ${BUILDER_MAX_DIRECTORY_CHARS} characters.`,
     };
   }
-  const acquired = context.leases.acquire(context.sandboxRoot, directory);
+  const acquired = context.leases.acquire(context.workspaceRoot, directory);
   if (!acquired.ok) {
     return { ok: false, result: `Error: build_project could not start: ${acquired.error}` };
   }
@@ -237,7 +256,7 @@ async function executeBuilderCall(
     const child = await runBuilder({
       gateway: context.gateway,
       model: context.model,
-      sandboxRoot: context.sandboxRoot,
+      sandboxRoot: context.workspaceRoot,
       task,
       signal: context.signal,
       lease: acquired.lease,
@@ -257,7 +276,7 @@ async function executeParentCall(call: ParentToolCall, context: CallContext): Pr
   const isReviewer = call.name === "review_project";
   const isBuilder = call.name === "build_project";
   if (!isExplorer && !isReviewer && !isBuilder) {
-    return executeTool(call.name, call.arguments, context.sandboxRoot);
+    return executeTool(call.name, call.arguments, context.workspaceRoot);
   }
   if (context.budget.used) {
     return {
@@ -289,7 +308,7 @@ async function executeParentCall(call: ParentToolCall, context: CallContext): Pr
     const child = await (isReviewer ? runReviewer : runExplorer)({
       gateway: context.gateway,
       model: context.model,
-      sandboxRoot: context.sandboxRoot,
+      sandboxRoot: context.workspaceRoot,
       task,
       signal: context.signal,
     });
@@ -368,7 +387,7 @@ async function prepareTurnMessages(
     // Tool rounds can change the project: refresh the snapshot before
     // the next model request. Unchanged snapshots are deduplicated.
     const refreshed = await buildRuntimeContext({
-      sandboxRoot: context.deps.sandboxRoot,
+      sandboxRoot: context.workspaceRoot,
       running: context.runner.isRunning(),
     }).catch(() => null);
     if (refreshed !== null) await ensureRuntimeContext(context.log, refreshed);
@@ -455,7 +474,7 @@ async function runGeneration(context: GenerationContext, model: string): Promise
       {
         gateway: context.gateway,
         model,
-        sandboxRoot: context.deps.sandboxRoot,
+        workspaceRoot: context.workspaceRoot,
         signal: context.signal,
         leases: context.leases,
         budget,
@@ -542,7 +561,7 @@ async function commitUserTurn(
   const { deps, runner, session } = ctx;
   const log = sessionLog(deps, session);
   const runtimeContext = await buildRuntimeContext({
-    sandboxRoot: deps.sandboxRoot,
+    sandboxRoot: ctx.workspaceRoot,
     running: runner.isRunning(),
   }).catch(() => null);
   if (runtimeContext !== null) {
@@ -643,18 +662,6 @@ export async function handleChatRoute(ctx: RouteContext): Promise<boolean> {
   abortOnDisconnect(res, abort);
   const studio = createStudioEmitter(res);
 
-  const studioStream: StudioEventStream = createStudioEventStream();
-  const studioState: LegacyChatAdapterState = createLegacyChatAdapterState(
-    "local-session",
-    `turn_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
-  );
-  const emitLegacy = (payload: Record<string, unknown>): void => {
-    sseEvent(res, payload);
-    const studioEvents = fromLegacyChatSseEvent(payload, studioState, studioStream);
-    if (studioEvents.length > 0) sseEvent(res, { studio: studioEvents });
-  };
-  emitLegacy({ studioProtocol: STUDIO_EVENT_VERSION, turn: { id: studioState.turnId, sessionId: studioState.sessionId } });
-
   try {
     const generation: GenerationContext = {
       deps,
@@ -668,6 +675,7 @@ export async function handleChatRoute(ctx: RouteContext): Promise<boolean> {
       signal: abort.signal,
       compaction: { last: "" },
       studio,
+      workspaceRoot: ctx.workspaceRoot,
     };
     await runGenerationWithFallback(generation, resolved.log, resolved.turnStart, resolved.model, abort.signal);
   } catch (error) {

@@ -279,10 +279,8 @@ function appendReasoning(ctx, text) {
   ctx.sawReasoning = true; ctx.sawReasoningThisRound = true; if (ctx.timelineActive) return;
   ensureReasoningBlock(ctx);
   if (ctx.activeThinkingBlock) ctx.activeThinkingBlock.text += text;
-  const parts = text.split("
-");
-  for (let i = 0; i < parts.length; i++) { if (i > 0) ctx.reasoningBody.appendChild(document.createTextNode("
-")); const part = parts[i]; if (!part) continue; const chunk = document.createElement("span"); chunk.className = "reasoning-chunk"; chunk.textContent = part; ctx.reasoningBody.appendChild(chunk); }
+  const parts = text.split("\n");
+  for (let i = 0; i < parts.length; i++) { if (i > 0) ctx.reasoningBody.appendChild(document.createTextNode("\n")); const part = parts[i]; if (!part) continue; const chunk = document.createElement("span"); chunk.className = "reasoning-chunk"; chunk.textContent = part; ctx.reasoningBody.appendChild(chunk); }
   ctx.reasoningBody.scrollTop = ctx.reasoningBody.scrollHeight; autoScroll();
 }
 function finishReasoning(ctx) {
@@ -322,8 +320,81 @@ function handleToolStartEvent(ev, ctx) {
   if (!window.STUDIO_EXECUTION_TIMELINE) { const record = createToolRecord(ev.tool); (document.getElementById("messages") ?? document.getElementById("tools"))?.appendChild(record); const toolsEl = document.getElementById("tools"); if (toolsEl) toolsEl.hidden = true; }
   if (ctx.msgModel) { ctx.msgModel.blocks.push({ id: ev.tool.id || ctx.nextBlockId(), type: "tool_use", status: "running", name: ev.tool.name, arguments: ev.tool.arguments ?? "" }); ctx.attachMsgModel(); }
 }
+let previewRefreshTimer = 0;
+let pendingAutoRun = false;
+function schedulePreviewRefresh() {
+  window.clearTimeout(previewRefreshTimer);
+  previewRefreshTimer = window.setTimeout(() => {
+    if (previewPane.classList.contains("open")) {
+      showPreview();
+      if (typeof markPreviewUpdated === "function") markPreviewUpdated();
+    }
+  }, 700);
+}
+function htmlLooksReady(toolName, parsed) {
+  if (toolName !== "write_file" && toolName !== "create_file") return true; // edits imply file exists
+  const content = typeof parsed.content === "string" ? parsed.content : "";
+  if (content.length < 120) return false;
+  return /<body[^>]*>[\s\S]*\S[\s\S]*<\/body>/i.test(content);
+}
+
+function maybeAutoRunAfterBuild() {
+  if (!pendingAutoRun) return;
+  if (typeof runPhase !== "undefined" && runPhase !== "idle") { pendingAutoRun = false; return; }
+  pendingAutoRun = false;
+  if (runOverlay) runOverlay.hidden = false;
+  if (typeof setActiveNav === "function") setActiveNav("run-btn", true);
+  setWorkspaceStatus("Starting preview…", "busy");
+  void startRun();
+}
+
+function maybePreviewAfterTool(tool) {
+  if (!tool || tool.ok !== true) return;
+  const name = tool.name;
+  // Auto-run fullstack projects once the build produced a package.json.
+  try {
+    const parsedArgs = JSON.parse(tool.arguments || "{}");
+    const target = typeof parsedArgs.path === "string" ? parsedArgs.path.toLowerCase() : "";
+    if ((name === "write_file" || name === "edit_file" || name === "create_file") && /(^|\/)package\.json$/.test(target)) {
+      pendingAutoRun = true;
+    }
+  } catch (parseError) {
+    // Non-critical: malformed tool arguments; skip auto-run detection.
+    void parseError;
+  }
+  if (typeof runPhase !== "undefined" && runPhase !== "idle") return;
+  if (name === "scaffold_web_ui") {
+    if (typeof setPreviewBuildStatus === "function") setPreviewBuildStatus("Updating preview…");
+    if (!previewPane.classList.contains("open")) {
+      showPreview();
+      if (typeof markPreviewUpdated === "function") markPreviewUpdated();
+    } else {
+      schedulePreviewRefresh();
+    }
+    return;
+  }
+  if (name !== "write_file" && name !== "edit_file" && name !== "create_file") return;
+  let parsed;
+  try {
+    parsed = JSON.parse(tool.arguments || "{}");
+  } catch { return; }
+  const target = typeof parsed.path === "string" ? parsed.path.toLowerCase() : "";
+  const isHtml = /\.(html?)$/i.test(target);
+  const isPreviewAsset = /\.(html?|css|js|mjs|svg|png|jpg|jpeg|gif|webp|woff2?)$/i.test(target);
+  if (!isPreviewAsset) return;
+  if (typeof setPreviewBuildStatus === "function") setPreviewBuildStatus("Updating preview…");
+  if (!previewPane.classList.contains("open")) {
+    if (isHtml && htmlLooksReady(name, parsed)) {
+      showPreview();
+      if (typeof markPreviewUpdated === "function") markPreviewUpdated();
+    }
+    return;
+  }
+  schedulePreviewRefresh();
+}
 function handleToolEndEvent(ev, ctx) {
   if (ctx.msgModel) { const toolBlock = ctx.msgModel.blocks.find((b) => b.type === "tool_use" && b.id === ev.tool.id); if (toolBlock) { toolBlock.status = ev.tool.ok ? "done" : "failed"; toolBlock.summary = ev.tool.summary ?? ""; } ctx.attachMsgModel(); }
+  maybePreviewAfterTool(ev.tool);
   if (ctx.timelineActive) return;
   const toolLine = document.querySelector('[data-tool-id="' + ev.tool.id + '"]'); if (toolLine === null) return;
   setToolRecord(toolLine, ev.tool);
@@ -336,15 +407,15 @@ function handleErrorEvent(ev, ctx) {
   if (!ctx.timelineActive || !hasStudioError) addMessage("system-error", ev.message);
 }
 function handleChatRunEvent(ev, ctx) {
-  if (ev.type === "round") { if (ev.round <= ctx.lastRound || ev.round > 1) { finishReasoning(ctx); finishAssistantText(ctx); startAssistantBlock(ctx); ctx.roundHasText = false; ctx.sawReasoningThisRound = false; } ctx.lastRound = ev.round; }
+  if (ev.type === "round") { if (ev.round === 1) { pendingAutoRun = false; } if (ev.round <= ctx.lastRound || ev.round > 1) { finishReasoning(ctx); finishAssistantText(ctx); startAssistantBlock(ctx); ctx.roundHasText = false; ctx.sawReasoningThisRound = false; } ctx.lastRound = ev.round; }
   else if (ev.type === "reasoning") appendReasoning(ctx, ev.text);
   else if (ev.type === "delta") { finishReasoning(ctx); queueDelta(ctx, ev.text); }
   else if (ev.type === "tool_start") handleToolStartEvent(ev, ctx);
   else if (ev.type === "tool_end") handleToolEndEvent(ev, ctx);
   else if (ev.type === "plan") renderPlan(ev.plan);
   else if (ev.type === "usage") ctx.usage = ev.usage;
-  else if (ev.type === "done") { ctx.finished = true; finishAssistantText(ctx); usageLine.textContent = ctx.usage ? ctx.model + " · " + ctx.usage.totalTokens + " tokens · " + (ctx.usage.costUsd === null ? "free tier" : "$" + ctx.usage.costUsd.toFixed(6)) : ctx.model; }
-  else if (ev.type === "error") handleErrorEvent(ev, ctx);
+  else if (ev.type === "done") { ctx.finished = true; finishAssistantText(ctx); usageLine.textContent = ctx.usage ? ctx.model + " · " + ctx.usage.totalTokens + " tokens · " + (ctx.usage.costUsd === null ? "free tier" : "$" + ctx.usage.costUsd.toFixed(6)) : ctx.model;  if (typeof setPreviewBuildStatus === "function") setPreviewBuildStatus("");  maybeAutoRunAfterBuild(); }
+  else if (ev.type === "error") { pendingAutoRun = false; if (typeof setPreviewBuildStatus === "function") setPreviewBuildStatus(""); handleErrorEvent(ev, ctx); }
   else if (ev.type === "note") { finishAssistantText(ctx); if (!window.STUDIO_EXECUTION_TIMELINE) addMessage("system", ev.text); }
   else if (ev.type === "compaction") { finishAssistantText(ctx); if (!window.STUDIO_EXECUTION_TIMELINE) addMessage("system", "Context compacted: " + ev.pruned + " older tool result" + (ev.pruned === 1 ? "" : "s") + " summarized to stay within the model budget."); }
 }
@@ -367,12 +438,9 @@ async function readChatSseStream(res, ctx) {
   for (;;) {
     const { done, value } = await reader.read(); if (done) break;
     buffer += decoder.decode(value, { stream: true }); let boundary;
-    while ((boundary = buffer.indexOf("
-
-")) !== -1) {
+    while ((boundary = buffer.indexOf("\n\n")) !== -1) {
       const rawEvent = buffer.slice(0, boundary); buffer = buffer.slice(boundary + 2);
-      for (const line of rawEvent.split("
-")) {
+      for (const line of rawEvent.split("\n")) {
         if (!line.startsWith("data: ")) continue;
         const payload = JSON.parse(line.slice(6));
         if (Array.isArray(payload.studio) && typeof executionStore !== "undefined") executionStore.applyEvents(payload.studio);
@@ -382,6 +450,7 @@ async function readChatSseStream(res, ctx) {
   }
 }
 function finalizeChatRun(ctx, error) {
+  if (typeof setPreviewBuildStatus === "function") setPreviewBuildStatus("");
   finishAssistantText(ctx); finishReasoning(ctx);
   if (error) {
     if (error instanceof Error && error.name === "AbortError") {

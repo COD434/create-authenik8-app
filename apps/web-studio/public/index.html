@@ -106,6 +106,18 @@
           </button>
         </section>
 
+        <section class="nav-group" aria-labelledby="nav-intelligence">
+          <h2 id="nav-intelligence" class="group-label">Intelligence</h2>
+          <button id="intelligence-btn" class="nav-item" type="button" title="Providers and services you captured, with their sources" aria-haspopup="dialog" aria-controls="intelligence-overlay">
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.4 13.4V9.2M6.1 13.4V5.6M9.8 13.4V7.8M13.5 13.4V3.2"/></svg>
+            <span class="nav-label">Market intelligence</span>
+          </button>
+          <button id="intelligence-business-btn" class="nav-item" type="button" title="Describe a business problem and use captured intelligence" aria-haspopup="dialog" aria-controls="intelligence-overlay">
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.6 6.4h10.8v6.2a1 1 0 0 1-1 1H3.6a1 1 0 0 1-1-1z"/><path d="M5.9 6.4V5.1a1.1 1.1 0 0 1 1.1-1.1h2a1.1 1.1 0 0 1 1.1 1.1v1.3"/></svg>
+            <span class="nav-label">Business workspace</span>
+          </button>
+        </section>
+
         <section class="nav-group" aria-labelledby="nav-ship">
           <h2 id="nav-ship" class="group-label">Ship</h2>
           <button id="ship-btn" class="nav-item" type="button" title="GitHub, data, and deployment integrations">
@@ -286,6 +298,7 @@
               <button class="inspector-tab" type="button" role="tab" aria-selected="false" data-inspector-tab="meta">Meta</button>
             </div>
             <div class="preview-actions">
+              <span id="preview-build-status" class="preview-build-status" hidden aria-live="polite">Building…</span>
               <div class="viewport-switch" role="group" aria-label="Preview viewport">
                 <button id="preview-desktop" class="viewport-btn is-active" type="button" data-viewport="desktop" aria-pressed="true" title="Desktop width">Desktop</button>
                 <button id="preview-tablet" class="viewport-btn" type="button" data-viewport="tablet" aria-pressed="false" title="Tablet width">Tablet</button>
@@ -300,7 +313,7 @@
             <div id="preview-stage" class="preview-stage" data-viewport="desktop">
               <iframe id="preview-frame" sandbox="allow-scripts allow-forms" title="Project preview"></iframe>
             </div>
-            <footer class="preview-foot">Read-only static files from the sandbox. Project scripts run in an isolated origin.</footer>
+            <footer class="preview-foot">Sandbox preview (static files, or the running dev server when active). Project scripts run in an isolated origin.</footer>
           </div>
           <div class="inspector-panel" data-inspector-panel="diffs" hidden>
             <div class="inspector-empty">No diffs loaded yet. Run a build or review to inspect file changes.</div>
@@ -358,7 +371,7 @@
           </span>
           <div>
             <h2>Build with the agent</h2>
-            <p>OpenCode works inside the sandbox.</p>
+            <p id="agent-runtime-status">OpenCode works inside the sandbox.</p>
           </div>
         </div>
         <button id="agent-close" class="icon-btn modal-close" type="button" title="Close" aria-label="Close">
@@ -372,6 +385,7 @@
           <textarea id="agent-brief" rows="5" placeholder="Describe the full project to generate. For example: a booking app for a barbershop with owner dashboards."></textarea>
         </label>
         <p class="warning">OpenCode runs with auto-approval as your Windows account. It can execute commands and access files, environment variables, and network resources available to that account. The workspace is not OS-isolated. Run it only on projects and tasks you trust. Close this page to abort a running build.</p>
+        <p class="run-note">An OpenRouter key is optional. Without one, the agent uses the providers already signed in for OpenCode on this machine (run <code>opencode auth login</code> in a terminal if you have not) and OpenCode picks its own model. With a key, the model list from Connect &gt; OpenRouter applies instead.</p>
         <div class="modal-actions">
           <button id="agent-run" class="btn-primary" type="button">Run agent</button>
         </div>
@@ -554,6 +568,183 @@
           <span id="subagents-meta" class="subagents-meta"></span>
         </div>
         <div id="subagents-transcript" class="subagents-transcript"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="intelligence-overlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="intelligence-title" hidden>
+    <div class="modal agent-modal intelligence-modal">
+      <header class="modal-head">
+        <div class="modal-title">
+          <span class="modal-icon" aria-hidden="true">
+            <svg class="icon" viewBox="0 0 16 16"><path d="M2.4 13.4V9.2M6.1 13.4V5.6M9.8 13.4V7.8M13.5 13.4V3.2"/></svg>
+          </span>
+          <div>
+            <h2 id="intelligence-title">Market intelligence</h2>
+            <p>Providers and services you captured, and where each fact came from.</p>
+          </div>
+        </div>
+        <button id="intelligence-close" class="icon-btn modal-close" type="button" title="Close" aria-label="Close">
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.4 4.4 7.2 7.2m0-7.2-7.2 7.2"/></svg>
+        </button>
+      </header>
+
+      <div class="modal-body intelligence-body" id="intelligence-body" data-mode="builder">
+        <div class="intelligence-mode-switch" role="radiogroup" aria-label="Workspace mode">
+          <button id="intelligence-mode-business" class="intelligence-mode-btn" type="button" role="radio" aria-checked="false">Business</button>
+          <button id="intelligence-mode-builder" class="intelligence-mode-btn is-active" type="button" role="radio" aria-checked="true">Builder</button>
+        </div>
+        <p class="intelligence-note">Two experiences, one workspace. Business mode focuses on finding and using automations; Builder mode focuses on research, evidence, and building. Studio does not scrape. Every record keeps its source. Stored locally in <code>.authenik8/market-intelligence.db</code>.</p>
+
+        <section id="intelligence-business" class="intelligence-business" aria-label="Business workspace" hidden>
+          <h3 class="intelligence-section-title">Describe the business problem</h3>
+          <p class="intelligence-note">Tell Studio what you need. It will prefill a research/build prompt with evidence-first instructions. No unverified demand claims.</p>
+          <label class="field" for="intelligence-problem-input"><span class="field-label">Problem or goal</span><textarea id="intelligence-problem-input" rows="3" maxlength="4000" placeholder="e.g. We need an automation that qualifies inbound leads from email and creates CRM tasks..."></textarea></label>
+          <div class="modal-actions">
+            <button id="intelligence-problem-research" class="btn-secondary" type="button">Research in Studio</button>
+            <button id="intelligence-problem-build" class="btn-primary" type="button">Build in Studio</button>
+          </div>
+          <div id="intelligence-recommendations" class="intelligence-recommendations" aria-label="Recommendations"></div>
+        </section>
+
+        <section id="intelligence-summary" class="intelligence-summary" aria-label="Workspace summary">
+          <div class="intelligence-summary-head">
+            <h3 class="intelligence-section-title">Workspace summary</h3>
+            <button id="intelligence-summary-refresh" class="btn-secondary intelligence-summary-refresh" type="button">Refresh</button>
+          </div>
+          <div id="intelligence-summary-body" class="intelligence-summary-body"></div>
+        </section>
+
+        <div class="intelligence-toolbar intelligence-builder-only">
+          <label class="field" for="intelligence-search">
+            <span class="field-label">Search</span>
+            <input id="intelligence-search" type="search" maxlength="120" placeholder="Filter by name" />
+          </label>
+          <label class="field" for="intelligence-category">
+            <span class="field-label">Category</span>
+            <select id="intelligence-category"><option value="">All categories</option></select>
+          </label>
+          <button id="intelligence-capture-toggle" class="btn-primary intelligence-capture-toggle" type="button" aria-expanded="false" aria-controls="intelligence-capture">Capture provider</button>
+        </div>
+
+        <form id="intelligence-capture" class="intelligence-capture" hidden>
+          <div class="intelligence-capture-grid">
+            <label class="field" for="intelligence-name">
+              <span class="field-label">Provider name</span>
+              <input id="intelligence-name" maxlength="120" placeholder="e.g. Stripe" />
+            </label>
+            <label class="field" for="intelligence-provider-category">
+              <span class="field-label">Category</span>
+              <select id="intelligence-provider-category"></select>
+            </label>
+            <label class="field" for="intelligence-website">
+              <span class="field-label">Website</span>
+              <input id="intelligence-website" maxlength="500" placeholder="https://example.com" />
+            </label>
+            <label class="field" for="intelligence-description">
+              <span class="field-label">What it does</span>
+              <input id="intelligence-description" maxlength="4000" placeholder="One line you would repeat to a teammate" />
+            </label>
+            <label class="field" for="intelligence-source-name">
+              <span class="field-label">Source name</span>
+              <input id="intelligence-source-name" maxlength="120" placeholder="e.g. their pricing page" />
+            </label>
+            <label class="field" for="intelligence-source-url">
+              <span class="field-label">Source URL</span>
+              <input id="intelligence-source-url" maxlength="500" placeholder="https://example.com/pricing" />
+            </label>
+          </div>
+          <p class="field-note">The source is required: a record without a source is not saved.</p>
+          <div class="modal-actions">
+            <button id="intelligence-capture-cancel" class="btn-secondary" type="button">Cancel</button>
+            <button id="intelligence-capture-save" class="btn-primary" type="submit">Save record</button>
+          </div>
+        </form>
+
+        <p id="intelligence-status" class="key-status intelligence-status" role="status" hidden></p>
+
+        <div class="intelligence-layout intelligence-builder-only">
+          <div id="intelligence-list" class="intelligence-list" role="group" aria-label="Captured providers"></div>
+          <div class="intelligence-detail-column">
+            <div id="intelligence-detail" class="intelligence-detail" aria-live="polite"></div>
+            <form id="intelligence-observation" class="intelligence-observation" hidden>
+              <h3 class="intelligence-section-title">Record an observation</h3>
+              <div class="intelligence-observation-grid">
+                <label class="field" for="intelligence-observation-field">
+                  <span class="field-label">Field</span>
+                  <select id="intelligence-observation-field">
+                    <option value="description">Description</option>
+                    <option value="website">Website</option>
+                    <option value="category">Category</option>
+                    <option value="opportunityScore">Opportunity score (0-100)</option>
+                    <option value="opportunityConfidence">Opportunity confidence (low/medium/high)</option>
+                    <option value="opportunityStatus">Opportunity status (unscored/watching/qualified/pursuing/parked)</option>
+                    <option value="opportunityRationale">Opportunity rationale</option>
+                  </select>
+                </label>
+                <label class="field" for="intelligence-observation-value">
+                  <span class="field-label">New value</span>
+                  <input id="intelligence-observation-value" maxlength="4000" placeholder="What the source says now" />
+                </label>
+                <label class="field" for="intelligence-observation-source">
+                  <span class="field-label">Source name</span>
+                  <input id="intelligence-observation-source" maxlength="120" placeholder="e.g. changelog" />
+                </label>
+                <label class="field" for="intelligence-observation-source-url">
+                  <span class="field-label">Source URL</span>
+                  <input id="intelligence-observation-source-url" maxlength="500" placeholder="https://example.com/changelog" />
+                </label>
+              </div>
+              <div class="modal-actions">
+                <button id="intelligence-observation-save" class="btn-primary" type="submit">Record observation</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <section class="intelligence-automations" aria-label="Automation library">
+          <div class="intelligence-summary-head">
+            <h3 class="intelligence-section-title">Automation library</h3>
+            <button id="intelligence-recipe-toggle" class="btn-secondary intelligence-summary-refresh" type="button" aria-expanded="false" aria-controls="intelligence-recipe-form">New recipe</button>
+          </div>
+          <p class="intelligence-note">Save reusable prompts. “Run in Studio” only prefills the composer — you review and send it. No background execution.</p>
+          <form id="intelligence-recipe-form" class="intelligence-capture" hidden>
+            <div class="intelligence-capture-grid">
+              <label class="field" for="intelligence-recipe-name"><span class="field-label">Name</span><input id="intelligence-recipe-name" maxlength="120" placeholder="e.g. Competitive gap brief" /></label>
+              <label class="field" for="intelligence-recipe-tags"><span class="field-label">Tags</span><input id="intelligence-recipe-tags" maxlength="200" placeholder="research, mvp (comma separated)" /></label>
+            </div>
+            <label class="field" for="intelligence-recipe-description"><span class="field-label">Description</span><input id="intelligence-recipe-description" maxlength="4000" placeholder="What this recipe is for" /></label>
+            <label class="field" for="intelligence-recipe-problem"><span class="field-label">Business problem</span><input id="intelligence-recipe-problem" maxlength="4000" placeholder="What business problem it solves" /></label>
+            <div class="intelligence-capture-grid">
+              <label class="field" for="intelligence-recipe-users"><span class="field-label">Intended users</span><input id="intelligence-recipe-users" maxlength="400" placeholder="ops, founders (comma separated)" /></label>
+              <label class="field" for="intelligence-recipe-integrations"><span class="field-label">Required integrations</span><input id="intelligence-recipe-integrations" maxlength="400" placeholder="Slack, Gmail (comma separated)" /></label>
+            </div>
+            <div class="intelligence-capture-grid">
+              <label class="field" for="intelligence-recipe-models"><span class="field-label">Required AI models</span><input id="intelligence-recipe-models" maxlength="400" placeholder="GPT-4o, Claude (comma separated)" /></label>
+              <label class="field" for="intelligence-recipe-cost"><span class="field-label">Estimated operating cost</span><input id="intelligence-recipe-cost" maxlength="240" placeholder="e.g. ~$20/mo" /></label>
+            </div>
+            <div class="intelligence-capture-grid">
+              <label class="field" for="intelligence-recipe-complexity"><span class="field-label">Technical complexity</span><select id="intelligence-recipe-complexity"><option value="">Unspecified</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+              <label class="field" for="intelligence-recipe-verification"><span class="field-label">Verification status</span><select id="intelligence-recipe-verification"><option value="draft">Draft</option><option value="reviewed">Reviewed</option><option value="verified">Verified</option></select></label>
+            </div>
+            <div class="intelligence-capture-grid">
+              <label class="field" for="intelligence-recipe-version"><span class="field-label">Version</span><input id="intelligence-recipe-version" maxlength="40" placeholder="1.0.0" /></label>
+              <label class="field" for="intelligence-recipe-publisher"><span class="field-label">Creator / publisher</span><input id="intelligence-recipe-publisher" maxlength="120" placeholder="Team or author" /></label>
+            </div>
+            <label class="field" for="intelligence-recipe-config"><span class="field-label">Configuration requirements</span><input id="intelligence-recipe-config" maxlength="4000" placeholder="API keys, env vars, accounts..." /></label>
+            <label class="field" for="intelligence-recipe-deployment"><span class="field-label">Deployment requirements</span><input id="intelligence-recipe-deployment" maxlength="4000" placeholder="Hosting, runtime, services..." /></label>
+            <label class="field" for="intelligence-recipe-prompt"><span class="field-label">Prompt</span><textarea id="intelligence-recipe-prompt" rows="3" maxlength="20000" placeholder="The prompt to prefill in Studio..."></textarea></label>
+            <div class="intelligence-capture-grid">
+              <label class="field" for="intelligence-recipe-source"><span class="field-label">Source name</span><input id="intelligence-recipe-source" maxlength="120" placeholder="e.g. team playbook" /></label>
+              <label class="field" for="intelligence-recipe-source-url"><span class="field-label">Source URL</span><input id="intelligence-recipe-source-url" maxlength="500" placeholder="https://..." /></label>
+            </div>
+            <div class="modal-actions">
+              <button id="intelligence-recipe-cancel" class="btn-secondary" type="button">Cancel</button>
+              <button class="btn-primary" type="submit">Save recipe</button>
+            </div>
+          </form>
+          <div id="intelligence-recipes" class="intelligence-recipes" aria-label="Saved recipes"></div>
+        </section>
       </div>
     </div>
   </div>
@@ -863,6 +1054,12 @@
 <script src="/studio/app-run.js"></script>
 <script src="/studio/app-shell.js"></script>
 <script src="/studio/app-ship.js"></script>
+<script src="/studio/app-intelligence.js"></script>
+<script src="/studio/app-intelligence-prompts.js"></script>
+<script src="/studio/app-intelligence-agent-evidence.js"></script>
+<script src="/studio/app-intelligence-agent-run.js"></script>
+<script src="/studio/app-intelligence-summary.js"></script>
+<script src="/studio/app-intelligence-automations.js"></script>
 <script src="/studio/app-palette.js"></script>
 <script src="/studio/app-boot.js"></script>
 </body>

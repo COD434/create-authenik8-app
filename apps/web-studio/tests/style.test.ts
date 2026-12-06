@@ -28,11 +28,16 @@ describe("style.css structure", () => {
   it("stays balanced: braces open and close evenly, never negative", () => {
     const source = withoutComments(css);
     let depth = 0;
-    for (const char of source) {
+    let firstNegative = -1;
+    // One scan, no per-character expect(): a matcher call per char pushed
+    // this test past the 5s timeout under full-suite load.
+    for (let i = 0; i < source.length; i++) {
+      const char = source[i];
       if (char === "{") depth++;
       if (char === "}") depth--;
-      expect(depth).toBeGreaterThanOrEqual(0);
+      if (depth < 0 && firstNegative === -1) firstNegative = i;
     }
+    expect(firstNegative).toBe(-1);
     expect(depth).toBe(0);
   });
 

@@ -137,6 +137,10 @@ function trapOpenModalTab(event) {
     trapModalTab(event, codeRabbitOverlay, codeRabbitModal, codeRabbitClose);
     return;
   }
+  if (!intelligenceOverlay.hidden) {
+    trapModalTab(event, intelligenceOverlay, intelligenceModal, intelligenceClose);
+    return;
+  }
   if (!shipOverlay.hidden) {
     trapModalTab(event, shipOverlay, shipModal, shipClose);
   }
@@ -178,6 +182,11 @@ document.addEventListener("focusin", (event) => {
   if (!codeRabbitOverlay.hidden) {
     if (target instanceof Node && codeRabbitModal.contains(target)) return;
     focusModalFirst(codeRabbitModal, codeRabbitClose);
+    return;
+  }
+  if (!intelligenceOverlay.hidden) {
+    if (target instanceof Node && intelligenceModal.contains(target)) return;
+    focusModalFirst(intelligenceModal, intelligenceClose);
     return;
   }
   if (subagentsOverlay.hidden) return;

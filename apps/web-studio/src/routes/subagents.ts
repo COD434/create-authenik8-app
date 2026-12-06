@@ -10,14 +10,14 @@ export async function handleSubagentRoutes(ctx: RouteContext): Promise<boolean> 
     // Child transcripts are local project evidence, not project files: the
     // list is metadata only, newest first, and never exposes an arbitrary
     // path. The transcript route below applies the same id discipline.
-    const logs = await listChildLogs(deps.sandboxRoot);
+    const logs = await listChildLogs(ctx.workspaceRoot);
     sendJson(res, 200, { logs });
     return true;
   }
 
   const match = /^\/api\/subagents\/([^/]+)$/.exec(url.pathname);
   if (match !== null && req.method === "GET") {
-    const transcript = await readChildLog(deps.sandboxRoot, match[1]!);
+    const transcript = await readChildLog(ctx.workspaceRoot, match[1]!);
     if (transcript === null) {
       sendJson(res, 404, { error: "Subagent transcript not found" });
       return true;

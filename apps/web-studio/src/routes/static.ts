@@ -24,6 +24,12 @@ const STUDIO_APP_SCRIPTS = [
   "run",
   "shell",
   "ship",
+  "intelligence",
+  "intelligence-prompts",
+  "intelligence-agent-evidence",
+  "intelligence-agent-run",
+  "intelligence-summary",
+  "intelligence-automations",
   "palette",
   "boot",
 ] as const;

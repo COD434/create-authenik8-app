@@ -1,0 +1,724 @@
+// Market intelligence: discover captured providers, inspect one with its
+// services and observations, and keep every fact tied to its source.
+// Rendering is textContent-only; a record's URL becomes an href only when it
+// is a real http(s) address, so a stored value can never inject markup.
+
+const intelligenceSearch = document.getElementById("intelligence-search");
+const intelligenceCategory = document.getElementById("intelligence-category");
+const intelligenceCaptureToggle = document.getElementById("intelligence-capture-toggle");
+const intelligenceCapture = document.getElementById("intelligence-capture");
+const intelligenceProviderCategory = document.getElementById("intelligence-provider-category");
+const intelligenceStatus = document.getElementById("intelligence-status");
+const intelligenceList = document.getElementById("intelligence-list");
+const intelligenceDetail = document.getElementById("intelligence-detail");
+const intelligenceObservation = document.getElementById("intelligence-observation");
+const intelligenceObservationField = document.getElementById("intelligence-observation-field");
+const intelligenceObservationValue = document.getElementById("intelligence-observation-value");
+const intelligenceObservationSource = document.getElementById("intelligence-observation-source");
+const intelligenceObservationSourceUrl = document.getElementById("intelligence-observation-source-url");
+const intelligenceSummaryBody = document.getElementById("intelligence-summary-body");
+const intelligenceSummaryRefresh = document.getElementById("intelligence-summary-refresh");
+const intelligenceRecipeToggle = document.getElementById("intelligence-recipe-toggle");
+const intelligenceRecipeForm = document.getElementById("intelligence-recipe-form");
+const intelligenceRecipes = document.getElementById("intelligence-recipes");
+const intelligenceBody = document.getElementById("intelligence-body");
+const intelligenceModeBusiness = document.getElementById("intelligence-mode-business");
+const intelligenceModeBuilder = document.getElementById("intelligence-mode-builder");
+const intelligenceBusiness = document.getElementById("intelligence-business");
+const intelligenceProblemInput = document.getElementById("intelligence-problem-input");
+const intelligenceProblemResearch = document.getElementById("intelligence-problem-research");
+const intelligenceProblemBuild = document.getElementById("intelligence-problem-build");
+const intelligenceRecommendations = document.getElementById("intelligence-recommendations");
+
+let intelligenceProviders = [];
+let intelligenceSelectedId = null;
+let intelligenceCategoryCount = -1;
+let intelligenceMode = "builder";
+
+function setIntelligenceMode(mode) {
+  intelligenceMode = mode === "business" ? "business" : "builder";
+  const business = intelligenceMode === "business";
+  if (intelligenceBody) intelligenceBody.dataset.mode = intelligenceMode;
+  if (intelligenceBusiness) intelligenceBusiness.hidden = !business;
+  if (intelligenceModeBusiness) {
+    intelligenceModeBusiness.classList.toggle("is-active", business);
+    intelligenceModeBusiness.setAttribute("aria-checked", String(business));
+  }
+  if (intelligenceModeBuilder) {
+    intelligenceModeBuilder.classList.toggle("is-active", !business);
+    intelligenceModeBuilder.setAttribute("aria-checked", String(!business));
+  }
+}
+
+function intelligenceLabel(value) {
+  return value
+    .split("-")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+function intelligenceDate(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+function setIntelligenceStatus(message, tone) {
+  intelligenceStatus.textContent = message;
+  if (tone) intelligenceStatus.dataset.tone = tone;
+  else intelligenceStatus.removeAttribute("data-tone");
+  intelligenceStatus.hidden = message === "";
+}
+
+async function intelligenceRequest(pathname, options) {
+  const response = await fetch(pathname, options);
+  let body = null;
+  try {
+    body = await response.json();
+  } catch {
+    body = null;
+  }
+  if (!response.ok) {
+    const message = body !== null && typeof body.error === "string"
+      ? body.error
+      : `Request failed (${response.status})`;
+    throw new Error(message);
+  }
+  return body;
+}
+
+function intelligenceLink(url) {
+  if (/^https?:\/\//i.test(url)) {
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noreferrer noopener";
+    link.textContent = url;
+    return link;
+  }
+  const plain = document.createElement("span");
+  plain.textContent = url;
+  return plain;
+}
+
+function intelligenceElement(tag, className, text) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text !== undefined && text !== null) element.textContent = text;
+  return element;
+}
+
+// One line of provenance for any captured record: the source name, whether
+// it was captured by hand or from a permitted feed, and the source URL as a
+// link when it is a real http(s) address. Shared by the record, service, and
+// history views so every fact shows where it came from the same way.
+function intelligenceProvenanceLine(source, prefix) {
+  const line = document.createElement("p");
+  line.className = "intelligence-source-line";
+  const origin = source.kind === "manual" ? "Captured by hand" : "Permitted feed";
+  line.textContent = prefix ? `${prefix} ${source.name} (${origin})` : `${source.name} (${origin})`;
+  if (source.url) {
+    line.appendChild(document.createTextNode(" "));
+    line.appendChild(intelligenceLink(source.url));
+  }
+  return line;
+}
+
+function intelligenceRow(container, label, value) {
+  container.appendChild(intelligenceElement("dt", "", label));
+  const detail = document.createElement("dd");
+  if (typeof value === "string") detail.textContent = value;
+  else detail.appendChild(value);
+  container.appendChild(detail);
+}
+
+function markIntelligenceSelection(id) {
+  for (const item of intelligenceList.querySelectorAll(".intelligence-item")) {
+    const active = item.dataset.id === id;
+    item.classList.toggle("is-active", active);
+    item.setAttribute("aria-pressed", String(active));
+  }
+}
+
+function renderIntelligenceProviders(providers) {
+  const query = intelligenceSearch.value.trim().toLowerCase();
+  const visible = query === ""
+    ? providers
+    : providers.filter((provider) => `${provider.name} ${provider.description ?? ""}`.toLowerCase().includes(query));
+
+  intelligenceList.textContent = "";
+  if (visible.length === 0) {
+    const empty = intelligenceElement(
+      "p",
+      "intelligence-empty",
+      providers.length === 0
+        ? "No records yet. Capture a provider to get started."
+        : "No provider matches that search.",
+    );
+    intelligenceList.appendChild(empty);
+    return;
+  }
+
+  for (const provider of visible) {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "intelligence-item";
+    item.dataset.id = provider.id;
+    item.setAttribute("aria-pressed", "false");
+    item.appendChild(intelligenceElement("span", "intelligence-item-name", provider.name));
+    const score = typeof provider.opportunityScore === "number" ? ` · score ${provider.opportunityScore}` : "";
+    const classification = provider.opportunityClassification ? ` · ${provider.opportunityClassification}` : "";
+    item.appendChild(
+      intelligenceElement(
+        "span",
+        "intelligence-item-meta",
+        `${intelligenceLabel(String(provider.category))}${classification}${score} · sourced: ${provider.source.name}`,
+      ),
+    );
+    item.addEventListener("click", () => {
+      void selectIntelligenceProvider(provider.id);
+    });
+    intelligenceList.appendChild(item);
+  }
+  markIntelligenceSelection(intelligenceSelectedId);
+}
+
+async function exportIntelligenceHandoff(providerId, providerName) {
+  try {
+    const body = await intelligenceRequest(`/api/intelligence/providers/${encodeURIComponent(providerId)}/handoff`);
+    const blob = new Blob([JSON.stringify(body.handoff, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const safeName = String(providerName).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "provider";
+    link.href = url;
+    link.download = `${safeName}-handoff.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setIntelligenceStatus("Handoff package downloaded. Review it before using an external runner.", "ok");
+  } catch (error) {
+    setIntelligenceStatus(error.message, "error");
+  }
+}
+
+function renderIntelligenceReport(report) {
+  const existing = intelligenceDetail.querySelector(".intelligence-report");
+  if (existing) existing.remove();
+  const section = document.createElement("section");
+  section.className = "intelligence-report";
+  section.appendChild(intelligenceElement("h4", "intelligence-section-title", "Evidence-backed report"));
+  section.appendChild(intelligenceElement("p", "intelligence-desc", report.summary));
+  section.appendChild(intelligenceElement("p", "intelligence-source-line", `Generated: ${intelligenceDate(report.generatedAt)} · Classification: ${report.classification ?? "UNCLASSIFIED"}`));
+
+  const actions = document.createElement("div");
+  actions.className = "intelligence-actions";
+  const useBtn = document.createElement("button");
+  useBtn.type = "button";
+  useBtn.className = "btn-secondary intelligence-mini-btn";
+  useBtn.textContent = "Use in Studio";
+  useBtn.title = "Prefill composer with this evidence-backed report";
+  useBtn.addEventListener("click", () => {
+    closeIntelligence();
+    promptEl.value = formatIntelligenceReportForPrompt(report);
+    promptEl.style.height = "auto";
+    promptEl.style.height = `${Math.min(promptEl.scrollHeight, 180)}px`;
+    promptEl.focus();
+    promptEl.setSelectionRange(promptEl.value.length, promptEl.value.length);
+    if (typeof saveDraft === "function") saveDraft();
+  });
+  actions.appendChild(useBtn);
+  section.appendChild(actions);
+
+  for (const reportSection of report.sections ?? []) {
+    const h = intelligenceElement("h5", "intelligence-section-title", `${reportSection.title} `); h.appendChild(intelligenceElement("span", `intelligence-evidence-badge intelligence-evidence-${String(reportSection.kind || "unverified")}`, `[${reportSection.kind}]`)); section.appendChild(h);
+    const list = document.createElement("ul");
+    list.className = "intelligence-services";
+    for (const line of reportSection.lines ?? []) {
+      const item = document.createElement("li");
+      item.appendChild(intelligenceElement("p", "intelligence-source-line", line));
+      list.appendChild(item);
+    }
+    section.appendChild(list);
+  }
+  if (Array.isArray(report.caveats) && report.caveats.length > 0) {
+    section.appendChild(intelligenceElement("h5", "intelligence-section-title", "Caveats"));
+    const caveats = document.createElement("ul");
+    caveats.className = "intelligence-services";
+    for (const caveat of report.caveats) {
+      const item = document.createElement("li");
+      item.appendChild(intelligenceElement("p", "intelligence-source-line", caveat));
+      caveats.appendChild(item);
+    }
+    section.appendChild(caveats);
+  }
+  intelligenceDetail.appendChild(section);
+}
+
+async function viewIntelligenceReport(providerId) {
+  try {
+    const body = await intelligenceRequest(`/api/intelligence/providers/${encodeURIComponent(providerId)}/report`);
+    renderIntelligenceReport(body.report);
+    setIntelligenceStatus("Evidence-backed report loaded.", "ok");
+  } catch (error) {
+    setIntelligenceStatus(error.message, "error");
+  }
+}
+
+async function exportIntelligenceReport(providerId, providerName) {
+  try {
+    const body = await intelligenceRequest(`/api/intelligence/providers/${encodeURIComponent(providerId)}/report`);
+    const blob = new Blob([JSON.stringify(body.report, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const safeName = String(providerName).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "provider";
+    link.href = url;
+    link.download = `${safeName}-report.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setIntelligenceStatus("Evidence-backed report downloaded.", "ok");
+  } catch (error) {
+    setIntelligenceStatus(error.message, "error");
+  }
+}
+
+// The business problem the user typed in Business mode. Empty when they have
+// not described one. Callers label it as the user's own statement, never as
+// market evidence, so it can never be mistaken for a sourced observation.
+function statedBusinessProblem() {
+  return intelligenceProblemInput ? intelligenceProblemInput.value.trim() : "";
+}
+
+function prefillStudioFromProvider(provider, problem) {
+  const prompt = buildStudioPromptFromProvider(provider, problem);
+  closeIntelligence();
+  promptEl.value = prompt;
+  promptEl.style.height = "auto";
+  promptEl.style.height = `${Math.min(promptEl.scrollHeight, 180)}px`;
+  promptEl.focus();
+  promptEl.setSelectionRange(promptEl.value.length, promptEl.value.length);
+  if (typeof saveDraft === "function") saveDraft();
+}
+
+function prefillComposerWithText(text) {
+  closeIntelligence();
+  promptEl.value = text;
+  promptEl.style.height = "auto";
+  promptEl.style.height = `${Math.min(promptEl.scrollHeight, 180)}px`;
+  promptEl.focus();
+  promptEl.setSelectionRange(promptEl.value.length, promptEl.value.length);
+  if (typeof saveDraft === "function") saveDraft();
+}
+
+function renderIntelligenceRecordHead(provider) {
+  const head = document.createElement("div");
+  head.className = "intelligence-record-head";
+  head.appendChild(intelligenceElement("h3", "", provider.name));
+  head.appendChild(intelligenceElement("span", "intelligence-chip", intelligenceLabel(String(provider.category))));
+  intelligenceDetail.appendChild(head);
+  const actions = document.createElement("div");
+  actions.className = "intelligence-actions";
+  const mkBtn = (text, cls, title, onClick) => {
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = cls; btn.textContent = text; btn.title = title;
+    btn.addEventListener("click", onClick);
+    return btn;
+  };
+  actions.append(
+    mkBtn("Build in Studio", "btn-primary intelligence-build-btn", "Prefill the Studio composer with sourced context from this record", () => prefillStudioFromProvider(provider, statedBusinessProblem())),
+    mkBtn("Plan in Studio", "btn-secondary intelligence-build-btn", "Prefill a staged implementation plan with evidence labels and security boundaries", () => prefillComposerWithText(buildImplementationPlanPrompt(provider, statedBusinessProblem()))),
+    mkBtn("Agent brief", "btn-secondary intelligence-build-btn", "Prefill a Market Intelligence Agent brief (AI interpretation must be labeled)", () => prefillComposerWithText(buildMarketIntelligenceAgentPrompt(provider))),
+    mkBtn("Export handoff", "btn-secondary intelligence-build-btn", "Download a reviewed handoff package for an external runner (no remote execution, no secrets)", () => { void exportIntelligenceHandoff(provider.id, provider.name); }),
+    mkBtn("View report", "btn-secondary intelligence-build-btn", "Show an evidence-backed report inline", () => { void viewIntelligenceReport(provider.id); }),
+    mkBtn("Export report", "btn-secondary intelligence-build-btn", "Download an evidence-backed report (observed/calculated/AI/unverified labels)", () => { void exportIntelligenceReport(provider.id, provider.name); }),
+  );
+  intelligenceDetail.appendChild(actions);
+  if (provider.description) intelligenceDetail.appendChild(intelligenceElement("p", "intelligence-desc", provider.description));
+  if (provider.website) {
+    const website = document.createElement("p");
+    website.className = "intelligence-website";
+    website.appendChild(intelligenceLink(provider.website));
+    intelligenceDetail.appendChild(website);
+  }
+}
+
+function renderIntelligenceSource(provider) {
+  const sourceList = document.createElement("dl");
+  sourceList.className = "intelligence-source";
+  intelligenceRow(sourceList, "Source", provider.source.name);
+  intelligenceRow(sourceList, "Origin", provider.source.kind === "manual" ? "Captured by hand" : "Permitted feed");
+  if (provider.source.url) intelligenceRow(sourceList, "Source URL", intelligenceLink(provider.source.url));
+  intelligenceRow(sourceList, "Captured", intelligenceDate(provider.createdAt));
+  intelligenceRow(sourceList, "Last observed", intelligenceDate(provider.lastObservedAt));
+  intelligenceDetail.appendChild(sourceList);
+}
+
+async function recordOpportunityAssessment(providerId, classification) {
+  try {
+    const body = await intelligenceRequest(`/api/intelligence/providers/${encodeURIComponent(providerId)}/assessment`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        classification,
+        summary: `Assessment recorded as ${classification}.`,
+        kind: "calculated",
+        source: { kind: "manual", name: "Studio assessment", url: null },
+      }),
+    });
+    renderIntelligenceDetail(body.provider);
+    setIntelligenceStatus(`Opportunity classified as ${classification}.`, "ok");
+    await refreshIntelligence();
+    void refreshIntelligenceSummary();
+  } catch (error) {
+    setIntelligenceStatus(error.message, "error");
+  }
+}
+
+function renderOpportunityFactors(factors) {
+  if (!Array.isArray(factors) || factors.length === 0) return;
+  const list = document.createElement("ul");
+  list.className = "intelligence-services";
+  for (const factor of factors) {
+    const item = document.createElement("li");
+    const head = document.createElement("div");
+    head.className = "intelligence-service-head";
+    head.appendChild(intelligenceElement("span", "intelligence-service-name", factor.label));
+    head.appendChild(intelligenceElement("span", "intelligence-chip", String(factor.kind)));
+    item.appendChild(head);
+    item.appendChild(intelligenceElement("p", "intelligence-desc", `${factor.value ?? "—"}${factor.unit ? ` ${factor.unit}` : ""}`));
+    if (factor.evidence) item.appendChild(intelligenceElement("p", "intelligence-source-line", factor.evidence));
+    list.appendChild(item);
+  }
+  intelligenceDetail.appendChild(intelligenceElement("h4", "intelligence-section-title", "Evidence factors"));
+  intelligenceDetail.appendChild(list);
+}
+
+function renderAiInterpretationForm(provider) {
+  const aiBlock = document.createElement("div");
+  aiBlock.className = "intelligence-capture";
+  aiBlock.appendChild(intelligenceElement("h5", "intelligence-section-title", "Record AI interpretation"));
+  aiBlock.appendChild(intelligenceElement("p", "intelligence-source-line", "AI interpretation is not confirmed fact. It must be labeled and sourced."));
+  const aiInput = document.createElement("textarea");
+  aiInput.rows = 3;
+  aiInput.maxLength = 2000;
+  aiInput.placeholder = "AI-generated interpretation (clearly label assumptions/unverified claims)...";
+  aiInput.className = "intelligence-ai-input";
+  const aiSource = document.createElement("input");
+  aiSource.type = "text";
+  aiSource.maxLength = 120;
+  aiSource.placeholder = "Source name (e.g. GPT-4o analysis)";
+  aiSource.className = "intelligence-ai-input";
+  const aiSave = document.createElement("button");
+  aiSave.type = "button";
+  aiSave.className = "btn-secondary intelligence-mini-btn";
+  aiSave.textContent = "Save AI interpretation";
+  aiSave.addEventListener("click", () => {
+    const summary = aiInput.value.trim();
+    const sourceName = aiSource.value.trim();
+    if (summary === "" || sourceName === "") { setIntelligenceStatus("AI interpretation and source name are required.", "error"); return; }
+    void (async () => {
+      try {
+        const body = await intelligenceRequest(`/api/intelligence/providers/${encodeURIComponent(provider.id)}/assessment`, {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ classification: provider.opportunityClassification ?? "UNCLASSIFIED", summary, kind: "ai", source: { kind: "manual", name: sourceName, url: null } }),
+        });
+        renderIntelligenceDetail(body.provider);
+        setIntelligenceStatus("AI interpretation saved with source attribution.", "ok");
+        await refreshIntelligence();
+        void refreshIntelligenceSummary();
+      } catch (error) { setIntelligenceStatus(error.message, "error"); }
+    })();
+  });
+  aiBlock.append(aiInput, aiSource, aiSave);
+  intelligenceDetail.appendChild(aiBlock);
+}
+
+function renderIntelligenceOpportunity(provider) {
+  intelligenceDetail.appendChild(intelligenceElement("h4", "intelligence-section-title", "Opportunity"));
+  const list = document.createElement("dl");
+  list.className = "intelligence-source";
+  if (provider.opportunityClassification) intelligenceRow(list, "Classification", String(provider.opportunityClassification));
+  if (provider.opportunityScore !== null) intelligenceRow(list, "Score", `${provider.opportunityScore} / 100`);
+  if (provider.opportunityStatus !== null) intelligenceRow(list, "Status", intelligenceLabel(String(provider.opportunityStatus)));
+  if (provider.opportunityConfidence !== null) intelligenceRow(list, "Confidence", intelligenceLabel(String(provider.opportunityConfidence)));
+  if (provider.opportunityRationale !== null) intelligenceRow(list, "Rationale", provider.opportunityRationale);
+  if (provider.opportunityAssessedAt) intelligenceRow(list, "Assessed", intelligenceDate(provider.opportunityAssessedAt));
+  if (list.children.length > 0) intelligenceDetail.appendChild(list);
+  else intelligenceDetail.appendChild(intelligenceElement("p", "intelligence-empty", "Not scored yet. Record an opportunity observation or assessment with a source."));
+
+  renderOpportunityFactors(provider.opportunityFactors);
+
+  intelligenceDetail.appendChild(intelligenceElement("p", "intelligence-source-line", "Evidence kinds: observed, calculated, AI interpretation, unverified. Unverified claims are not confirmed demand."));
+
+  const actions = document.createElement("div");
+  actions.className = "intelligence-actions";
+  for (const cls of ["ESTABLISHED", "EMERGING", "UNDERSERVED", "COMMODITISED"]) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn-secondary intelligence-mini-btn";
+    btn.textContent = cls;
+    btn.title = `Record ${cls} classification with calculated factors`;
+    btn.addEventListener("click", () => { void recordOpportunityAssessment(provider.id, cls); });
+    actions.appendChild(btn);
+  }
+  intelligenceDetail.appendChild(actions);
+
+  renderAiInterpretationForm(provider);
+}
+
+function renderIntelligenceServices(services) {
+  intelligenceDetail.appendChild(intelligenceElement("h4", "intelligence-section-title", `Services (${services.length})`));
+  if (services.length === 0) {
+    intelligenceDetail.appendChild(intelligenceElement("p", "intelligence-empty", "No services captured yet."));
+    return;
+  }
+  const list = document.createElement("ul");
+  list.className = "intelligence-services";
+  for (const service of services) {
+    const entry = document.createElement("li");
+    const serviceHead = document.createElement("div");
+    serviceHead.className = "intelligence-service-head";
+    serviceHead.appendChild(intelligenceElement("span", "intelligence-service-name", service.name));
+    serviceHead.appendChild(intelligenceElement("span", "intelligence-chip", intelligenceLabel(String(service.pricingModel))));
+    entry.appendChild(serviceHead);
+    if (service.description) entry.appendChild(intelligenceElement("p", "intelligence-desc", service.description));
+    if (service.priceNote) entry.appendChild(intelligenceElement("p", "intelligence-price", service.priceNote));
+    entry.appendChild(intelligenceProvenanceLine(service.source, "Source:"));
+    list.appendChild(entry);
+  }
+  intelligenceDetail.appendChild(list);
+}
+
+function renderIntelligenceHistory(observations) {
+  intelligenceDetail.appendChild(intelligenceElement("h4", "intelligence-section-title", `History (${observations.length})`));
+  const history = document.createElement("ol");
+  history.className = "intelligence-history";
+  for (const entry of observations) {
+    const item = document.createElement("li");
+    const head = document.createElement("div");
+    head.className = "intelligence-service-head";
+    head.appendChild(intelligenceElement("span", "intelligence-history-value", `${entry.field}: ${entry.value}`));
+    head.appendChild(intelligenceElement("span", "intelligence-chip", "observed"));
+    item.appendChild(head);
+    const meta = document.createElement("span");
+    meta.className = "intelligence-history-meta";
+    meta.textContent = `${intelligenceDate(entry.observedAt)} · `;
+    const origin = entry.source.kind === "manual" ? "Captured by hand" : "Permitted feed";
+    meta.appendChild(document.createTextNode(`${entry.source.name} (${origin})`));
+    if (entry.source.url) {
+      meta.appendChild(document.createTextNode(" "));
+      meta.appendChild(intelligenceLink(entry.source.url));
+    }
+    item.appendChild(meta);
+    history.appendChild(item);
+  }
+  intelligenceDetail.appendChild(history);
+}
+
+function renderIntelligenceDetail(provider) {
+  intelligenceDetail.textContent = "";
+  if (!provider) {
+    intelligenceDetail.appendChild(intelligenceElement("p", "intelligence-empty", "Select a provider to see its record, services, and history."));
+    intelligenceObservation.hidden = true;
+    return;
+  }
+  renderIntelligenceRecordHead(provider);
+  renderIntelligenceSource(provider);
+  renderIntelligenceOpportunity(provider);
+  renderIntelligenceServices(provider.services);
+  renderIntelligenceHistory(provider.observations);
+  renderIntelligenceAgentRun(provider);
+  renderIntelligenceAgentEvidence(provider);
+  intelligenceObservation.hidden = false;
+}
+
+function intelligenceCategoryEntry(category) {
+  if (typeof category === "string") return { slug: category, name: intelligenceLabel(category) };
+  const slug = typeof category.slug === "string" ? category.slug : "";
+  const name = typeof category.name === "string" && category.name.length > 0 ? category.name : intelligenceLabel(slug);
+  return { slug, name };
+}
+
+function fillIntelligenceCategories(categories) {
+  const entries = categories.map(intelligenceCategoryEntry).filter((entry) => entry.slug.length > 0);
+  if (intelligenceCategoryCount === entries.length && intelligenceProviderCategory.options.length > 0) return;
+  intelligenceCategoryCount = entries.length;
+  const previous = intelligenceCategory.value;
+
+  intelligenceCategory.textContent = "";
+  const allOption = document.createElement("option");
+  allOption.value = "";
+  allOption.textContent = "All categories";
+  intelligenceCategory.appendChild(allOption);
+
+  intelligenceProviderCategory.textContent = "";
+  for (const category of entries) {
+    const filterOption = document.createElement("option");
+    filterOption.value = category.slug;
+    filterOption.textContent = category.name;
+    intelligenceCategory.appendChild(filterOption);
+
+    const captureOption = document.createElement("option");
+    captureOption.value = category.slug;
+    captureOption.textContent = category.name;
+    intelligenceProviderCategory.appendChild(captureOption);
+  }
+
+  const stillAvailable = [...intelligenceCategory.options].some((option) => option.value === previous);
+  if (stillAvailable) intelligenceCategory.value = previous;
+}
+
+async function refreshIntelligence() {
+  try {
+    const category = intelligenceCategory.value;
+    const query = category === "" ? "" : `?category=${encodeURIComponent(category)}`;
+    const [categoriesBody, providersBody] = await Promise.all([
+      intelligenceRequest("/api/intelligence/categories"),
+      intelligenceRequest(`/api/intelligence/providers${query}`),
+    ]);
+    fillIntelligenceCategories(Array.isArray(categoriesBody.categories) ? categoriesBody.categories : []);
+    intelligenceProviders = Array.isArray(providersBody.providers) ? providersBody.providers : [];
+    renderIntelligenceProviders(intelligenceProviders);
+
+    const stillListed = intelligenceSelectedId !== null
+      && intelligenceProviders.some((provider) => provider.id === intelligenceSelectedId);
+    if (intelligenceSelectedId !== null && !stillListed) {
+      intelligenceSelectedId = null;
+      renderIntelligenceDetail(null);
+      markIntelligenceSelection(null);
+    }
+  } catch (error) {
+    setIntelligenceStatus(error.message, "error");
+  }
+}
+
+async function selectIntelligenceProvider(id) {
+  intelligenceSelectedId = id;
+  markIntelligenceSelection(id);
+  try {
+    const body = await intelligenceRequest(`/api/intelligence/providers/${encodeURIComponent(id)}`);
+    renderIntelligenceDetail(body.provider);
+    return body.provider;
+  } catch (error) {
+    setIntelligenceStatus(error.message, "error");
+    return null;
+  }
+}
+
+function toggleIntelligenceCapture() {
+  const opening = intelligenceCapture.hidden;
+  intelligenceCapture.hidden = !opening;
+  intelligenceCaptureToggle.setAttribute("aria-expanded", String(opening));
+  const focusTarget = opening
+    ? document.getElementById("intelligence-name")
+    : intelligenceCaptureToggle;
+  if (focusTarget) focusTarget.focus();
+}
+
+async function captureIntelligenceProvider(event) {
+  event.preventDefault();
+  const name = document.getElementById("intelligence-name").value.trim();
+  const category = intelligenceProviderCategory.value;
+  const sourceName = document.getElementById("intelligence-source-name").value.trim();
+  if (name === "" || category === "" || sourceName === "") {
+    setIntelligenceStatus("Name, category, and source are required — a record without a source is not saved.", "error");
+    return;
+  }
+  const website = document.getElementById("intelligence-website").value.trim();
+  const description = document.getElementById("intelligence-description").value.trim();
+  const sourceUrl = document.getElementById("intelligence-source-url").value.trim();
+
+  setIntelligenceStatus("Saving record…", "pending");
+  try {
+    const body = await intelligenceRequest("/api/intelligence/providers", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name,
+        category,
+        website: website === "" ? null : website,
+        description: description === "" ? null : description,
+        source: { kind: "manual", name: sourceName, url: sourceUrl === "" ? null : sourceUrl },
+      }),
+    });
+    intelligenceCapture.reset();
+    toggleIntelligenceCapture();
+    setIntelligenceStatus(`Captured ${body.provider.name}. Source: ${sourceName}.`, "ok");
+    await refreshIntelligence();
+    void refreshIntelligenceSummary();
+    await selectIntelligenceProvider(body.provider.id);
+  } catch (error) {
+    setIntelligenceStatus(error.message, "error");
+  }
+}
+
+async function recordIntelligenceObservation(event) {
+  event.preventDefault();
+  if (intelligenceSelectedId === null) return;
+  const field = intelligenceObservationField.value;
+  const value = intelligenceObservationValue.value.trim();
+  const sourceName = intelligenceObservationSource.value.trim();
+  const sourceUrl = intelligenceObservationSourceUrl.value.trim();
+  if (value === "" || sourceName === "") {
+    setIntelligenceStatus("An observation needs a value and a source.", "error");
+    return;
+  }
+  try {
+    const body = await intelligenceRequest(
+      `/api/intelligence/providers/${encodeURIComponent(intelligenceSelectedId)}/observations`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          field,
+          value,
+          source: { kind: "manual", name: sourceName, url: sourceUrl === "" ? null : sourceUrl },
+        }),
+      },
+    );
+    intelligenceObservation.reset();
+    renderIntelligenceDetail(body.provider);
+    setIntelligenceStatus(`Recorded ${field} from ${sourceName}.`, "ok");
+    await refreshIntelligence();
+    void refreshIntelligenceSummary();
+  } catch (error) {
+    setIntelligenceStatus(error.message, "error");
+  }
+}
+
+function openIntelligence(opener, mode) {
+  if (mode !== undefined) setIntelligenceMode(mode);
+  if (!intelligenceOverlay.hidden) {
+    intelligenceClose.focus();
+    return;
+  }
+  intelligenceOpener = opener instanceof HTMLElement ? opener : modalOpener(intelligenceBtn);
+  intelligenceOverlay.hidden = false;
+  setModalBackgroundInert(intelligenceOverlay, true);
+  setIntelligenceStatus("", "");
+  intelligenceClose.focus();
+  void refreshIntelligence();
+  void refreshIntelligenceSummary();
+  void refreshIntelligenceRecipes();
+}
+
+function closeIntelligence() {
+  if (intelligenceOverlay.hidden) return;
+  intelligenceOverlay.hidden = true;
+  setModalBackgroundInert(intelligenceOverlay, false);
+  if (!intelligenceCapture.hidden) toggleIntelligenceCapture();
+  const opener = intelligenceOpener;
+  intelligenceOpener = null;
+  restoreModalFocus(opener, intelligenceBtn);
+}
+
+function parseRecipeTags(value) {
+  return value.split(",").map((entry) => entry.trim()).filter((entry) => entry.length > 0).slice(0, 12);
+}
+
+function parseRecipeList(value, max = 20) {
+  return value.split(",").map((entry) => entry.trim()).filter((entry) => entry.length > 0).slice(0, max);
+}
+

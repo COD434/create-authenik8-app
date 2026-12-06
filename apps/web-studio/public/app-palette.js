@@ -57,6 +57,28 @@ function paletteSubagentsEntry() {
   };
 }
 
+function paletteIntelligenceEntry() {
+  return {
+    id: "intelligence",
+    title: "Market intelligence",
+    detail: "Browse captured providers, services, and the source behind each fact",
+    icon: '<svg viewBox="0 0 16 16"><path d="M2.4 13.4V9.2M6.1 13.4V5.6M9.8 13.4V7.8M13.5 13.4V3.2"/></svg>',
+    keywords: "market research providers services competitors pricing sources",
+    run: () => openIntelligence(document.getElementById("intelligence-btn"), "builder"),
+  };
+}
+
+function paletteBusinessWorkspaceEntry() {
+  return {
+    id: "intelligence-business",
+    title: "Business workspace",
+    detail: "Describe a business problem and get sourced research or a build brief",
+    icon: '<svg viewBox="0 0 16 16"><path d="M2.6 6.4h10.8v6.2a1 1 0 0 1-1 1H3.6a1 1 0 0 1-1-1z"/><path d="M5.9 6.4V5.1a1.1 1.1 0 0 1 1.1-1.1h2a1.1 1.1 0 0 1 1.1 1.1v1.3"/></svg>',
+    keywords: "business problem recommendations automation demand opportunity workspace",
+    run: () => openIntelligence(document.getElementById("intelligence-business-btn"), "business"),
+  };
+}
+
 function palettePreviewEntry(previewOpen) {
   return {
     id: "preview",
@@ -111,6 +133,8 @@ function paletteBuildEntries(previewOpen) {
     paletteAiIntegrationEntry(),
     paletteAgentEntry(),
     paletteSubagentsEntry(),
+    paletteIntelligenceEntry(),
+    paletteBusinessWorkspaceEntry(),
     palettePreviewEntry(previewOpen),
     paletteRunEntry(),
     paletteExportEntry(),

@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import net from "node:net";
 import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -15,7 +16,8 @@ import {
   fromLegacyRunSseEvent,
 } from "./execution-events.js";
 import { isTrustedLocalMutation, sendJson, sseEvent } from "./http.js";
-import { type RouteContext, type StudioSession, type WebStudioDeps } from "./studio-types.js";
+import { activeWorkspaceRoot, type RouteContext, type StudioSession, type WebStudioDeps } from "./studio-types.js";
+import { DEFAULT_SESSION_ID } from "./session-store.js";
 import { servePreview } from "./preview.js";
 import { serveStaticFile } from "./routes/static.js";
 import { handleCodeRabbitRoutes } from "./routes/coderabbit.js";
@@ -29,6 +31,7 @@ import { handleRunRoutes } from "./routes/run.js";
 import { handleTemplateRoute } from "./routes/template.js";
 import { handleAgentRoute } from "./routes/agent.js";
 import { handleChatRoute } from "./routes/chat.js";
+import { handleIntelligenceRoutes } from "./routes/intelligence.js";
 
 export type { WebStudioDeps } from "./studio-types.js";
 /**
@@ -56,10 +59,61 @@ export type { WebStudioDeps } from "./studio-types.js";
 const DEFAULT_MAX_TOOL_ROUNDS = 12;
 const MAX_TOOL_ROUNDS_CAP = 30;
 
+function attachPreviewUpgrade(server: Server, session: StudioSession): void {
+  server.on("upgrade", (req, socket, head) => {
+    const url = new URL(req.url ?? "/", "http://localhost");
+    if (url.pathname !== "/preview" && !url.pathname.startsWith("/preview/")) {
+      socket.destroy();
+      return;
+    }
+    const runPort = session.runPort;
+    if (typeof runPort !== "number" || !Number.isInteger(runPort) || runPort <= 0 || runPort >= 65536) {
+      socket.destroy();
+      return;
+    }
+    const targetPath = (url.pathname === "/preview" ? "/" : url.pathname.slice("/preview".length) || "/") + url.search;
+    const upstream = net.connect(runPort, "127.0.0.1", () => {
+      let hdr = `${req.method ?? "GET"} ${targetPath} HTTP/1.1\r\n`;
+      const raw = req.rawHeaders ?? [];
+      let hasHost = false;
+      for (let i = 0; i < raw.length; i += 2) {
+        const key = raw[i] ?? "";
+        const value = raw[i + 1] ?? "";
+        const lower = key.toLowerCase();
+        if (lower === "host") {
+          hasHost = true;
+          hdr += `Host: 127.0.0.1:${runPort}\r\n`;
+        } else if (lower === "origin") {
+          hdr += `Origin: http://127.0.0.1:${runPort}\r\n`;
+        } else {
+          hdr += `${key}: ${value}\r\n`;
+        }
+      }
+      if (!hasHost) hdr += `Host: 127.0.0.1:${runPort}\r\n`;
+      hdr += "\r\n";
+      upstream.write(hdr);
+      if (head.length > 0) upstream.write(head);
+      upstream.pipe(socket);
+      socket.pipe(upstream);
+    });
+    upstream.on("error", () => socket.destroy());
+    upstream.on("close", () => { if (!socket.destroyed) socket.destroy(); });
+    socket.on("error", () => upstream.destroy());
+    socket.on("close", () => { if (!upstream.destroyed) upstream.destroy(); });
+  });
+}
+
 export function createWebStudioServer(deps: WebStudioDeps): Server {
   // Single-user localhost tool: multiple durable conversations per sandbox.
   // /api/reset clears the active one; /api/sessions creates/switches sessions.
-  const session: StudioSession = { log: null, activeSessionId: "default", agentBusy: false, chatBusy: false, runRes: null };
+  const session: StudioSession = {
+    log: null,
+    activeSessionId: DEFAULT_SESSION_ID,
+    agentBusy: false,
+    chatBusy: false,
+    runRes: null,
+    runPort: null,
+  };
   // Directory leases are process-local and shared across chat turns. A builder
   // holds one for the duration of its synchronous child run.
   const leases = createLeaseManager();
@@ -90,9 +144,17 @@ export function createWebStudioServer(deps: WebStudioDeps): Server {
         runActive = false;
         if (session.runRes !== null && !session.runRes.destroyed) session.runRes.end();
         session.runRes = null;
+        session.runPort = null;
       }
     },
     onOutput: (line) => {
+      if (session.runPort === null) {
+        const m = /(?:localhost|127\.0\.0\.1|0\.0\.0\.0):(\d{2,5})\b/.exec(line);
+        if (m) {
+          const port = Number(m[1]);
+          if (port > 0 && port < 65536) session.runPort = port;
+        }
+      }
       emitRun({ runOut: line });
     },
   });
@@ -100,6 +162,7 @@ export function createWebStudioServer(deps: WebStudioDeps): Server {
   const server = createServer((req, res) => {
     void handle(deps, session, runner, leases, maxToolRounds, req, res);
   });
+  attachPreviewUpgrade(server, session);
   server.on("close", () => runner.stop());
   return server;
 }
@@ -108,7 +171,7 @@ async function dispatchRoute(ctx: RouteContext): Promise<boolean> {
   const handlers = [
     serveStaticFile, handleCodeRabbitRoutes, handleModelRoutes, handleHistoryRoutes, handleGithubRoutes,
     handleDeployRoutes, handleSubagentRoutes, handleProjectRoutes, handleRunRoutes, handleTemplateRoute,
-    handleAgentRoute, handleChatRoute,
+    handleAgentRoute, handleChatRoute, handleIntelligenceRoutes,
   ];
   for (const handler of handlers) {
     if (await handler(ctx)) return true;
@@ -136,8 +199,15 @@ function handleQuit(ctx: RouteContext): boolean {
 
 function handlePreview(ctx: RouteContext): boolean {
   if (ctx.url.pathname !== "/preview" && !ctx.url.pathname.startsWith("/preview/")) return false;
-  if (ctx.req.method === "GET") servePreview(ctx.deps.sandboxRoot, ctx.url, ctx.res);
-  else sendJson(ctx.res, 405, { error: "Method not allowed" });
+  // When a local dev server is running and its port is known, proxy to it
+  // so fullstack apps preview live; otherwise serve static sandbox files.
+  const method = ctx.req.method ?? "GET";
+  const isRead = method === "GET" || method === "HEAD";
+  if (isRead || ctx.session.runPort !== null) {
+    servePreview(ctx.workspaceRoot, ctx.url, ctx.req, ctx.res, ctx.session.runPort);
+  } else {
+    sendJson(ctx.res, 405, { error: "Method not allowed" });
+  }
   return true;
 }
 
@@ -145,7 +215,7 @@ async function handle(
   deps: WebStudioDeps, session: StudioSession, runner: Runner, leases: LeaseManager,
   maxToolRounds: number, req: IncomingMessage, res: ServerResponse,
 ): Promise<void> {
-  const ctx: RouteContext = { deps, session, runner, leases, maxToolRounds, req, res, url: new URL(req.url ?? "/", "http://127.0.0.1") };
+  const ctx: RouteContext = { deps, session, runner, leases, maxToolRounds, req, res, url: new URL(req.url ?? "/", "http://127.0.0.1"), workspaceRoot: activeWorkspaceRoot(deps, session) };
   try {
     if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method ?? "") && !isTrustedLocalMutation(req)) {
       sendJson(res, 403, { error: "This local action must come from the Studio page." });

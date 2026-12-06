@@ -22,22 +22,128 @@ import {
 } from "./support/studio-harness.js";
 
 describe("build agent route", () => {
-  function runAgent(prompt: string, key = "sk-or-test"): Promise<Response> {
+  function runAgent(prompt: string, options: { key?: string | null; model?: string } = {}): Promise<Response> {
+    const key = options.key === undefined ? "sk-or-test" : options.key;
+    const headers: Record<string, string> = { "content-type": "application/json" };
+    if (key !== null) headers["X-OpenRouter-Key"] = key;
     return fetch(`${base}/api/agent`, {
       method: "POST",
-      headers: { "content-type": "application/json", "X-OpenRouter-Key": key },
-      body: JSON.stringify({ prompt }),
+      headers,
+      body: JSON.stringify({ prompt, ...(options.model !== undefined ? { model: options.model } : {}) }),
     });
   }
 
-  it("rejects agent run without API key", async () => {
-    const res = await fetch(`${base}/api/agent`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ prompt: "build something" }),
-    });
-    expect(res.status).toBe(401);
+  it("runs without an OpenRouter key using the runtime's stored credentials", async () => {
+    const pending = runAgent("build something", { key: null });
+    await vi.waitFor(() => expect(agentCalls).toHaveLength(1));
+
+    // Stored-credentials mode: no model forced onto OpenCode and no key forwarded.
+    expect(agentCalls[0]!.model).toBeUndefined();
+    expect(agentCalls[0]!.openRouterKey).toBeUndefined();
+
+    resolveRun(agentSuccess);
+    const res = await pending;
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).toContain('"phase":"done"');
+    expect(text).toContain('"ok":true');
+    expect(text).toContain('"auth":"stored"');
+  });
+
+  it("passes an explicit provider/model id through when no key is supplied", async () => {
+    const pending = runAgent("build something", { key: null, model: "google/gemini-3.5-flash-lite" });
+    await vi.waitFor(() => expect(agentCalls).toHaveLength(1));
+
+    expect(agentCalls[0]!.model).toBe("google/gemini-3.5-flash-lite");
+    expect(agentCalls[0]!.openRouterKey).toBeUndefined();
+
+    resolveRun(agentSuccess);
+    expect((await pending).status).toBe(200);
+  });
+
+  it("refuses an OpenRouter model without a key instead of running blind", async () => {
+    const res = await runAgent("build something", { key: null, model: "openrouter/free" });
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toContain("needs a key");
     expect(agentCalls).toHaveLength(0);
+  });
+
+  it("keeps the BYOK path: prefixes the model with openrouter/ and forwards the key", async () => {
+    const pending = runAgent("build something", { model: "google/gemini-2.5-flash" });
+    await vi.waitFor(() => expect(agentCalls).toHaveLength(1));
+
+    expect(agentCalls[0]!.model).toBe("openrouter/google/gemini-2.5-flash");
+    expect(agentCalls[0]!.openRouterKey).toBe("sk-or-test");
+
+    resolveRun(agentSuccess);
+    const text = await (await pending).text();
+    expect(text).toContain('"auth":"openrouter-key"');
+  });
+
+  it("defaults a keyed run to the free OpenRouter model", async () => {
+    const pending = runAgent("build something");
+    await vi.waitFor(() => expect(agentCalls).toHaveLength(1));
+
+    expect(agentCalls[0]!.model).toBe("openrouter/openrouter/free");
+
+    resolveRun(agentSuccess);
+    expect((await pending).status).toBe(200);
+  });
+
+  it("caps a run at 30 minutes by default", async () => {
+    const pending = runAgent("build something");
+    await vi.waitFor(() => expect(agentCalls).toHaveLength(1));
+
+    expect(agentCalls[0]!.timeoutMs).toBe(30 * 60_000);
+
+    resolveRun(agentSuccess);
+    expect((await pending).status).toBe(200);
+  });
+
+  it("honours AUTHENIK8_AGENT_TIMEOUT_MS", async () => {
+    vi.stubEnv("AUTHENIK8_AGENT_TIMEOUT_MS", "120000");
+    try {
+      const pending = runAgent("build something");
+      await vi.waitFor(() => expect(agentCalls).toHaveLength(1));
+
+      expect(agentCalls[0]!.timeoutMs).toBe(120_000);
+
+      resolveRun(agentSuccess);
+      expect((await pending).status).toBe(200);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("clamps a too-small AUTHENIK8_AGENT_TIMEOUT_MS to one minute", async () => {
+    vi.stubEnv("AUTHENIK8_AGENT_TIMEOUT_MS", "5000");
+    try {
+      const pending = runAgent("build something");
+      await vi.waitFor(() => expect(agentCalls).toHaveLength(1));
+
+      expect(agentCalls[0]!.timeoutMs).toBe(60_000);
+
+      resolveRun(agentSuccess);
+      expect((await pending).status).toBe(200);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("falls back to the default when AUTHENIK8_AGENT_TIMEOUT_MS is unusable", async () => {
+    vi.stubEnv("AUTHENIK8_AGENT_TIMEOUT_MS", "soon");
+    try {
+      const pending = runAgent("build something");
+      await vi.waitFor(() => expect(agentCalls).toHaveLength(1));
+
+      expect(agentCalls[0]!.timeoutMs).toBe(30 * 60_000);
+
+      resolveRun(agentSuccess);
+      expect((await pending).status).toBe(200);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("runs the agent in the sandbox with auto-approve and streams the outcome", async () => {
@@ -140,6 +246,51 @@ describe("build agent route", () => {
     } finally {
       deps.sandboxRoot = sandbox;
     }
+  });
+});
+
+describe("market intelligence agent route", () => {
+  function runWithProfile(body: Record<string, unknown>, key = "sk-or-test"): Promise<Response> {
+    return fetch(`${base}/api/agent`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "X-OpenRouter-Key": key },
+      body: JSON.stringify(body),
+    });
+  }
+
+  it("runs the intelligence profile with the research preamble, not the build doctrine", async () => {
+    const pending = runWithProfile({ prompt: "Report on Stripe", profile: "market-intelligence" });
+    await vi.waitFor(() => expect(agentCalls).toHaveLength(1));
+
+    const prompt = agentCalls[0]!.prompt;
+    expect(prompt).toContain("Market Intelligence Agent");
+    expect(prompt).toContain("observed, calculated, AI interpretation, or unverified");
+    expect(prompt).toContain("Never fabricate marketplace data");
+    expect(prompt).toContain("Report on Stripe");
+    expect(prompt).not.toContain("Authenik8 build agent");
+    expect(prompt).not.toContain("Build a real, runnable project");
+
+    resolveRun(agentSuccess);
+    const res = await pending;
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('"phase":"done"');
+  });
+
+  it("keeps the build preamble as the default when no profile is sent", async () => {
+    const pending = runWithProfile({ prompt: "a barbershop booking app" });
+    await vi.waitFor(() => expect(agentCalls).toHaveLength(1));
+
+    expect(agentCalls[0]!.prompt).toContain("Authenik8 build agent");
+    expect(agentCalls[0]!.prompt).not.toContain("Market Intelligence Agent");
+
+    resolveRun(agentSuccess);
+    expect((await pending).status).toBe(200);
+  });
+
+  it("rejects an unknown profile with 400 and never reaches the runtime", async () => {
+    const res = await runWithProfile({ prompt: "classify this", profile: "scraper" });
+    expect(res.status).toBe(400);
+    expect(agentCalls).toHaveLength(0);
   });
 });
 
