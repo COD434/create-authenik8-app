@@ -22,22 +22,73 @@ import {
 } from "./support/studio-harness.js";
 
 describe("build agent route", () => {
-  function runAgent(prompt: string, key = "sk-or-test"): Promise<Response> {
+  function runAgent(prompt: string, options: { key?: string | null; model?: string } = {}): Promise<Response> {
+    const key = options.key === undefined ? "sk-or-test" : options.key;
+    const headers: Record<string, string> = { "content-type": "application/json" };
+    if (key !== null) headers["X-OpenRouter-Key"] = key;
     return fetch(`${base}/api/agent`, {
       method: "POST",
-      headers: { "content-type": "application/json", "X-OpenRouter-Key": key },
-      body: JSON.stringify({ prompt }),
+      headers,
+      body: JSON.stringify({ prompt, ...(options.model !== undefined ? { model: options.model } : {}) }),
     });
   }
 
-  it("rejects agent run without API key", async () => {
-    const res = await fetch(`${base}/api/agent`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ prompt: "build something" }),
-    });
-    expect(res.status).toBe(401);
+  it("runs without an OpenRouter key using the runtime's stored credentials", async () => {
+    const pending = runAgent("build something", { key: null });
+    await vi.waitFor(() => expect(agentCalls).toHaveLength(1));
+
+    // Stored-credentials mode: no model forced onto OpenCode and no key forwarded.
+    expect(agentCalls[0]!.model).toBeUndefined();
+    expect(agentCalls[0]!.openRouterKey).toBeUndefined();
+
+    resolveRun(agentSuccess);
+    const res = await pending;
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).toContain('"phase":"done"');
+    expect(text).toContain('"ok":true');
+    expect(text).toContain('"auth":"stored"');
+  });
+
+  it("passes an explicit provider/model id through when no key is supplied", async () => {
+    const pending = runAgent("build something", { key: null, model: "google/gemini-3.5-flash-lite" });
+    await vi.waitFor(() => expect(agentCalls).toHaveLength(1));
+
+    expect(agentCalls[0]!.model).toBe("google/gemini-3.5-flash-lite");
+    expect(agentCalls[0]!.openRouterKey).toBeUndefined();
+
+    resolveRun(agentSuccess);
+    expect((await pending).status).toBe(200);
+  });
+
+  it("refuses an OpenRouter model without a key instead of running blind", async () => {
+    const res = await runAgent("build something", { key: null, model: "openrouter/free" });
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toContain("needs a key");
     expect(agentCalls).toHaveLength(0);
+  });
+
+  it("keeps the BYOK path: prefixes the model with openrouter/ and forwards the key", async () => {
+    const pending = runAgent("build something", { model: "google/gemini-2.5-flash" });
+    await vi.waitFor(() => expect(agentCalls).toHaveLength(1));
+
+    expect(agentCalls[0]!.model).toBe("openrouter/google/gemini-2.5-flash");
+    expect(agentCalls[0]!.openRouterKey).toBe("sk-or-test");
+
+    resolveRun(agentSuccess);
+    const text = await (await pending).text();
+    expect(text).toContain('"auth":"openrouter-key"');
+  });
+
+  it("defaults a keyed run to the free OpenRouter model", async () => {
+    const pending = runAgent("build something");
+    await vi.waitFor(() => expect(agentCalls).toHaveLength(1));
+
+    expect(agentCalls[0]!.model).toBe("openrouter/openrouter/free");
+
+    resolveRun(agentSuccess);
+    expect((await pending).status).toBe(200);
   });
 
   it("runs the agent in the sandbox with auto-approve and streams the outcome", async () => {

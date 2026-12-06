@@ -31,15 +31,69 @@ const agentBodySchema = z.object({
   profile: agentProfileSchema.optional(),
 });
 
-function friendlyAgentError(output: string, errorCode?: string | null): string | null {
+/**
+ * How a run authenticates. `openrouter-key` is the BYOK path the Connect
+ * panel has always offered; `stored` means OpenCode uses the provider logins
+ * already saved on this machine (`opencode auth login`), so Studio forwards
+ * no credential at all and no OpenRouter model id applies.
+ */
+type AgentAuthMode = "openrouter-key" | "stored";
+
+type AgentLaunch =
+  | { ok: true; auth: AgentAuthMode; model: string | undefined; env: Record<string, string> | undefined }
+  | { ok: false; error: string };
+
+const OPENROUTER_PREFIX = "openrouter/";
+
+/**
+ * Decide the credential path and the model a run asks OpenCode for.
+ *
+ * With a key, behaviour is unchanged: the model is an OpenRouter catalog id,
+ * prefixed for OpenCode, and the key is injected into the runtime environment.
+ *
+ * Without a key the run rides on OpenCode's stored credentials, so no
+ * credential is forwarded. Omitting the model lets OpenCode use its own
+ * configured default; an explicit `provider/model` id passes through as-is;
+ * an OpenRouter id is refused with a message that says what to do instead,
+ * because the OpenRouter catalog ids are not OpenCode model ids.
+ */
+function planAgentLaunch(model: string | undefined, key: string | null): AgentLaunch {
+  if (key !== null) {
+    return {
+      ok: true,
+      auth: "openrouter-key",
+      model: model === undefined ? `${OPENROUTER_PREFIX}openrouter/free` : `${OPENROUTER_PREFIX}${model}`,
+      env: { ...process.env, OPENROUTER_API_KEY: key },
+    };
+  }
+  if (model !== undefined && model.startsWith(OPENROUTER_PREFIX)) {
+    return {
+      ok: false,
+      error: "That model runs through OpenRouter and needs a key. Add one in Connect > OpenRouter, or clear the model to use OpenCode's stored credentials.",
+    };
+  }
+  if (model !== undefined && !model.includes("/")) {
+    return {
+      ok: false,
+      error: `"${model}" is not a provider/model id. Clear the model to use OpenCode's stored credentials, or add an OpenRouter key in Connect > OpenRouter.`,
+    };
+  }
+  return { ok: true, auth: "stored", model, env: undefined };
+}
+
+function friendlyAgentError(output: string, errorCode: string | null | undefined, auth: AgentAuthMode): string | null {
   if (errorCode === "runtime_missing" || errorCode === "spawn_failed") {
     return "OpenCode was not found on this machine. Install OpenCode or set OPENCODE_PATH, then restart Studio.";
   }
   if (output.includes('"type":"provider.auth"') || /User not found|Unauthorized|invalid api key/i.test(output)) {
-    return "OpenRouter authentication failed. Check the API key in Studio and retry.";
+    return auth === "stored"
+      ? "The model provider rejected this machine's stored OpenCode credentials. Run `opencode auth login` in a terminal (or add an OpenRouter key in Connect > OpenRouter), then retry."
+      : "OpenRouter authentication failed. Check the API key in Studio and retry.";
   }
   if (output.includes("No provider") || output.includes("provider/model")) {
-    return "OpenCode could not find a usable OpenRouter model. Pick another model in Studio and retry.";
+    return auth === "stored"
+      ? "OpenCode could not resolve a model from its stored credentials. Run `opencode auth login`, or add an OpenRouter key in Connect > OpenRouter and pick a model."
+      : "OpenCode could not find a usable OpenRouter model. Pick another model in Studio and retry.";
   }
   return null;
 }
@@ -108,14 +162,14 @@ function createAgentEmitter(res: import("node:http").ServerResponse): (payload: 
   return emitAgent;
 }
 
-function emitAgentResult(emitAgent: (payload: Record<string, unknown>) => void, result: Awaited<ReturnType<RouteContext["deps"]["agentRuntime"]["run"]>>): void {
+function emitAgentResult(emitAgent: (payload: Record<string, unknown>) => void, result: Awaited<ReturnType<RouteContext["deps"]["agentRuntime"]["run"]>>, auth: AgentAuthMode): void {
   const outputTail = result.stdout.slice(-AGENT_OUTPUT_TAIL_CHARS);
   const errorTail = result.stderr.slice(-AGENT_OUTPUT_TAIL_CHARS);
-  const errorMessage = result.ok ? null : friendlyAgentError(`${outputTail}\n${errorTail}`, result.errorCode);
-  emitAgent({ agent: { phase: "done", ok: result.ok, errorCode: result.errorCode, exitCode: result.exitCode, durationMs: result.durationMs, sessionId: result.sessionId, outputTail, ...(result.ok ? {} : { errorTail }), ...(errorMessage ? { errorMessage } : {}) } });
+  const errorMessage = result.ok ? null : friendlyAgentError(`${outputTail}\n${errorTail}`, result.errorCode, auth);
+  emitAgent({ agent: { phase: "done", ok: result.ok, errorCode: result.errorCode, exitCode: result.exitCode, durationMs: result.durationMs, sessionId: result.sessionId, auth, outputTail, ...(result.ok ? {} : { errorTail }), ...(errorMessage ? { errorMessage } : {}) } });
 }
 
-async function runAgent(ctx: RouteContext, prompt: string, apiKey: string, model: string | undefined, profile: z.infer<typeof agentProfileSchema>): Promise<void> {
+async function runAgent(ctx: RouteContext, prompt: string, launch: Extract<AgentLaunch, { ok: true }>, profile: z.infer<typeof agentProfileSchema>): Promise<void> {
   const { deps, res, session } = ctx;
   res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
   const abort = new AbortController();
@@ -124,14 +178,14 @@ async function runAgent(ctx: RouteContext, prompt: string, apiKey: string, model
   const emitAgent = createAgentEmitter(res);
   try {
     await mkdir(deps.sandboxRoot, { recursive: true });
-    const openCodeModel = model ? `openrouter/${model}` : "openrouter/openrouter/free";
     const result = await deps.agentRuntime.run({
       prompt: `${AGENT_PREAMBLES[profile]}\n\nBrief: ${prompt}`,
-      cwd: deps.sandboxRoot, autoApprove: true, signal: abort.signal, model: openCodeModel,
-      env: { ...process.env, OPENROUTER_API_KEY: apiKey },
+      cwd: deps.sandboxRoot, autoApprove: true, signal: abort.signal,
+      ...(launch.model !== undefined ? { model: launch.model } : {}),
+      ...(launch.env !== undefined ? { env: launch.env } : {}),
       onEvent: (event) => { if (!res.destroyed) emitAgent({ agentEvent: event }); },
     });
-    emitAgentResult(emitAgent, result);
+    emitAgentResult(emitAgent, result, launch.auth);
   } catch (error) {
     const message = error instanceof Error ? error.message : "agent run failed";
     emitAgent({ agent: { phase: "done", ok: false, errorCode: "spawn_failed", errorTail: message } });
@@ -156,10 +210,6 @@ export async function handleAgentRoute(ctx: RouteContext): Promise<boolean> {
     return true;
   }
   const key = apiKeyFrom(req);
-  if (key === null) {
-    sendJson(res, 401, { error: "Missing X-OpenRouter-Key header" });
-    return true;
-  }
   const body = await readBody(req);
   if (body === null) {
     sendJson(res, 413, { error: "Request body too large" });
@@ -176,6 +226,14 @@ export async function handleAgentRoute(ctx: RouteContext): Promise<boolean> {
     return true;
   }
 
-  await runAgent(ctx, parsed.data.prompt, key, parsed.data.model, parsed.data.profile ?? "build");
+  // A missing key is not an error: the run falls back to OpenCode's stored
+  // credentials. A key only opts the run into the OpenRouter BYOK path.
+  const launch = planAgentLaunch(parsed.data.model, key);
+  if (!launch.ok) {
+    sendJson(res, 400, { error: launch.error });
+    return true;
+  }
+
+  await runAgent(ctx, parsed.data.prompt, launch, parsed.data.profile ?? "build");
   return true;
 }

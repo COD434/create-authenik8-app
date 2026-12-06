@@ -71,23 +71,26 @@ async function runMarketIntelligenceAgent(provider, fields) {
     return;
   }
   const key = keyInput.value.trim();
-  if (key === "") {
-    setIntelligenceStatus("Add your OpenRouter key in Connect > OpenRouter before running the agent.", "error");
-    return;
-  }
 
   intelligenceAgentRunning = true;
   fields.runBtn.disabled = true;
-  fields.status.textContent = "Agent running, this can take minutes…";
+  fields.status.textContent = key
+    ? "Agent running, this can take minutes…"
+    : "Agent running with OpenCode's stored credentials, this can take minutes…";
   fields.output.textContent = "";
   setIntelligenceStatus("Market Intelligence agent running.", "pending");
 
   try {
+    // A key is optional: without one the run rides on OpenCode's stored
+    // provider logins, so the OpenRouter catalog model ids do not apply and
+    // the model is left out for OpenCode to resolve itself.
     const model = modelSelect.value?.trim() || undefined;
+    const headers = { "content-type": "application/json" };
+    if (key) headers["X-OpenRouter-Key"] = key;
     const res = await fetch("/api/agent", {
       method: "POST",
-      headers: { "content-type": "application/json", "X-OpenRouter-Key": key },
-      body: JSON.stringify({ prompt: brief, profile: "market-intelligence", ...(model ? { model } : {}) }),
+      headers,
+      body: JSON.stringify({ prompt: brief, profile: "market-intelligence", ...(key && model ? { model } : {}) }),
     });
     if (!res.ok) {
       const body = await res.json().catch(() => null);

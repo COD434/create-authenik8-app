@@ -19,8 +19,14 @@ and audit trails instead of a second users table.
 - **BYOK, zero storage**: the user's OpenRouter key is sent per request in
   a header, held in the browser tab's memory only, and passed through to
   OpenRouter. The server never persists, logs, or echoes it (the models
-  package's redaction discipline covers errors). The agent endpoint does
-  not accept the key at all — OpenCode uses its own auth.
+  package's redaction discipline covers errors). The agent endpoint takes
+  the key as optional: with it, the run keeps the OpenRouter BYOK path (the
+  model is prefixed `openrouter/` and the key is injected into the runtime
+  environment); without it, the run rides on OpenCode's own stored provider
+  logins (`opencode auth login`) and forwards no credential at all — the
+  model is left out so OpenCode uses its configured default, an explicit
+  `provider/model` id passes through, and an OpenRouter model id is refused
+  with 400 instead of failing at the provider.
 - **Free models first**: model discovery filters to free-tier, tool-capable
   models by default, so the builder experience costs nothing up front.
   The user's key is still required (OpenRouter free tier needs an account).
@@ -57,6 +63,7 @@ and audit trails instead of a second users table.
 | v5.5 | Child budget finalization: explorer and reviewer get 6 tool rounds, 90s, and 64k tool-result chars; the builder gets 10 tool rounds, 180s, and 64k; after the tool-round budget the child makes one final no-tools call that must return the report, so the last tool results are summarized instead of discarded; prompts ask for batched reads and no re-reads | done |
 | v5.6 | Parent tool budget: the studio agent gets 12 tool rounds by default (clamped to 1..30, override `AUTHENIK8_MAX_TOOL_ROUNDS`); after the last tool round it makes one no-tools summary call, so the final tool results are summarized instead of dropped; the UI shows a budget note and the turn ends cleanly | done |
 | v5.7 | Multi-session history: the default conversation keeps `.authenik8/session.jsonl`; additional conversations live under `.authenik8/sessions/<id>.jsonl`. `/api/sessions` lists/creates sessions, `/api/sessions/activate` switches the active session (busy-guarded), and `/api/history` returns `sessionId` with the active session's derived messages/plan. The sidebar renders saved sessions and restores history on switch; New session persists only when the current conversation has activity. | done (`fix/studio-import-dialog`) |
+| v5.8 | Keyless agent runs: `X-OpenRouter-Key` is optional on `POST /api/agent`. With a key the BYOK path is unchanged; without one the run uses OpenCode's stored provider logins, forwards no credential, and omits `--model` so OpenCode picks its default (an explicit `provider/model` id passes through, an OpenRouter id is refused with 400). The done event carries `auth`, the Build and Research dialogs say which path the next run takes and no longer block on an empty key | done |
 
 ### Child delegation contract (v4.7, reviewer v4.9, builder v5.0, viewer v5.1, links v5.2, retention v5.4, finalization v5.5)
 

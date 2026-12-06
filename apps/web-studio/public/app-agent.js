@@ -17,22 +17,51 @@ const agentRuntimeStatus = document.getElementById("agent-runtime-status");
 let agentRunning = false;
 let agentOpener = null;
 
-async function refreshAgentRuntimeStatus() {
+// Cached so the credential-path suffix can be re-rendered when the key field
+// changes, without re-probing the filesystem on every keystroke.
+// state: "checking" | "ready" | "missing" | "error"
+let agentRuntimeInfo = { state: "checking", path: null };
+
+function renderAgentRuntimeStatus() {
   if (!agentRuntimeStatus) return;
-  agentRuntimeStatus.textContent = "Checking OpenCode...";
+  if (agentRuntimeInfo.state === "checking") {
+    agentRuntimeStatus.textContent = "Checking OpenCode...";
+    return;
+  }
+  if (agentRuntimeInfo.state === "error") {
+    agentRuntimeStatus.textContent = "Could not check OpenCode status.";
+    return;
+  }
+  if (agentRuntimeInfo.state === "missing") {
+    agentRuntimeStatus.textContent = "OpenCode not detected. Install OpenCode or set OPENCODE_PATH, then reopen this dialog.";
+    return;
+  }
+  const key = typeof keyInput?.value === "string" ? keyInput.value.trim() : "";
+  agentRuntimeStatus.textContent = key
+    ? `OpenCode ready (${agentRuntimeInfo.path ?? "opencode"})`
+    : `OpenCode ready (${agentRuntimeInfo.path ?? "opencode"}) · no OpenRouter key needed — using this machine's stored credentials`;
+}
+
+async function refreshAgentRuntimeStatus() {
+  agentRuntimeInfo = { state: "checking", path: null };
+  renderAgentRuntimeStatus();
   try {
     const res = await fetch("/api/agent/status");
     const body = await res.json().catch(() => ({}));
-    if (body && body.available === true) {
-      const p = typeof body.path === "string" ? body.path : "opencode";
-      agentRuntimeStatus.textContent = `OpenCode ready (${p})`;
-    } else {
-      agentRuntimeStatus.textContent = "OpenCode not detected. Install OpenCode or set OPENCODE_PATH, then reopen this dialog.";
-    }
+    agentRuntimeInfo = body && body.available === true
+      ? { state: "ready", path: typeof body.path === "string" ? body.path : "opencode" }
+      : { state: "missing", path: null };
   } catch {
-    agentRuntimeStatus.textContent = "Could not check OpenCode status.";
+    agentRuntimeInfo = { state: "error", path: null };
   }
+  renderAgentRuntimeStatus();
 }
+
+// The status line names the credential path the next run will take.
+keyInput.addEventListener("input", () => {
+  if (agentOverlay.hidden || agentRunning) return;
+  renderAgentRuntimeStatus();
+});
 
 function openAgent(opener) {
   if (!agentOverlay.hidden) {
@@ -150,21 +179,25 @@ agentRunBtn.addEventListener("click", async () => {
   agentForm.hidden = true;
   agentStatus.hidden = false;
   if (!agentOverlay.hidden) agentDismiss.focus();
-  agentState.textContent = "Agent running, this can take minutes…";
+  const key = keyInput.value.trim();
+  agentState.textContent = key
+    ? "Agent running, this can take minutes…"
+    : "Agent running with OpenCode's stored credentials, this can take minutes…";
   agentOutput.textContent = "";
   setWorkspaceStatus("Agent running", "live");
   if (typeof setPreviewBuildStatus === "function") setPreviewBuildStatus("Agent building…");
 
   try {
-    const key = keyInput.value.trim();
-    if (!key) {
-      throw new Error("Add your OpenRouter key in Connect > OpenRouter before using Build with agent.");
-    }
+    // A key is optional: without one the run uses OpenCode's own stored
+    // provider logins, and the OpenRouter catalog's model ids no longer
+    // apply, so the model is left out and OpenCode picks its default.
     const model = modelSelect.value?.trim() || undefined;
+    const headers = { "content-type": "application/json" };
+    if (key) headers["X-OpenRouter-Key"] = key;
     const res = await fetch("/api/agent", {
       method: "POST",
-      headers: { "content-type": "application/json", "X-OpenRouter-Key": key },
-      body: JSON.stringify({ prompt: brief, ...(model ? { model } : {}) }),
+      headers,
+      body: JSON.stringify({ prompt: brief, ...(key && model ? { model } : {}) }),
     });
     if (!res.ok) {
       const body = await res.json().catch(() => ({ error: res.statusText }));

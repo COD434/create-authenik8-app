@@ -87,6 +87,9 @@ export const agentCalls: Array<{
   prompt: string;
   cwd?: string;
   autoApprove?: boolean;
+  model?: string;
+  /** OPENROUTER_API_KEY handed to the runtime; undefined when none was injected. */
+  openRouterKey?: string;
   onEvent?: ((event: AgentStreamEvent) => void) | undefined;
 }> = [];
 
@@ -97,6 +100,8 @@ export const fakeRuntime: AgentRuntime = {
       prompt: request.prompt,
       cwd: request.cwd,
       autoApprove: request.autoApprove,
+      model: request.model,
+      openRouterKey: request.env?.["OPENROUTER_API_KEY"],
       onEvent: request.onEvent,
     });
     return new Promise<AgentRunResult>((resolve) => {

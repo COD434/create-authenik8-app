@@ -20,8 +20,11 @@ change starts from evidence instead of assumption.
   validation (closes DNS rebinding), `sec-fetch-site: cross-site` rejection, and
   same-origin `Origin` check. There is no login, no session cookie, no bearer
   token, no user table.
-- The `X-OpenRouter-Key` header is the only credential in the system, passed per
-  request and never stored (`server.ts:41-43`).
+- The `X-OpenRouter-Key` header is the only credential Studio itself holds,
+  passed per request and never stored (`server.ts:41-43`). The agent route
+  additionally accepts *no* credential: a keyless run forwards nothing and
+  rides on provider logins OpenCode has stored on the host
+  (`opencode auth login`), which Studio can neither see nor revoke.
 - `.authenik8/session.jsonl` and `.authenik8/sessions/` are **conversations, not
   auth sessions** (`src/session-store.ts:11-16`): "Multiple local conversations
   per sandbox." They carry no actor identity.

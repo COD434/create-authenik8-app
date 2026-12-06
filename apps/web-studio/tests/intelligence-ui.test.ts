@@ -670,16 +670,20 @@ describe("Market intelligence dialog", () => {
     expect(document.getElementById("intelligence-status")!.textContent).toContain("Filled from the last agent run");
   });
 
-  it("refuses to run the intelligence agent without an OpenRouter key", async () => {
+  it("runs the intelligence agent without an OpenRouter key", async () => {
     await scriptFn("selectIntelligenceProvider")("p-1");
     const section = document.querySelector("#intelligence-detail .intelligence-agent-run") as HTMLElement;
     const runBtn = [...section.querySelectorAll("button")].find((button) => button.textContent === "Run agent") as HTMLButtonElement;
     runBtn.click();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await vi.waitFor(() => expect(requests.some((request) => request.url === "/api/agent")).toBe(true));
 
-    expect(requests.some((request) => request.url === "/api/agent")).toBe(false);
-    expect(document.getElementById("intelligence-status")!.textContent).toContain("Add your OpenRouter key");
-    expect(runBtn.disabled).toBe(false);
+    const request = requests.find((candidate) => candidate.url === "/api/agent")!;
+    // No key: the header is omitted so the server falls back to OpenCode's
+    // stored credentials, and the OpenRouter catalog model is not sent.
+    expect(request.init?.headers?.["X-OpenRouter-Key"]).toBeUndefined();
+    const sent = JSON.parse(String(request.init?.body)) as Record<string, unknown>;
+    expect(sent.model).toBeUndefined();
+    expect(section.textContent).toContain("stored credentials");
   });
 
   it("keeps a failed run out of the citable output", async () => {

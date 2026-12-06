@@ -385,6 +385,7 @@
           <textarea id="agent-brief" rows="5" placeholder="Describe the full project to generate. For example: a booking app for a barbershop with owner dashboards."></textarea>
         </label>
         <p class="warning">OpenCode runs with auto-approval as your Windows account. It can execute commands and access files, environment variables, and network resources available to that account. The workspace is not OS-isolated. Run it only on projects and tasks you trust. Close this page to abort a running build.</p>
+        <p class="run-note">An OpenRouter key is optional. Without one, the agent uses the providers already signed in for OpenCode on this machine (run <code>opencode auth login</code> in a terminal if you have not) and OpenCode picks its own model. With a key, the model list from Connect &gt; OpenRouter applies instead.</p>
         <div class="modal-actions">
           <button id="agent-run" class="btn-primary" type="button">Run agent</button>
         </div>
