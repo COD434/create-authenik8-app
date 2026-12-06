@@ -675,7 +675,7 @@ describe("generator happy paths", () => {
       const webPkg = JSON.parse(files["apps/web/package.json"]);
       expect(webPkg.dependencies["@astryxdesign/core"]).toBe("0.1.7");
       expect(webPkg.dependencies["@astryxdesign/theme-neutral"]).toBe("0.1.7");
-      expect(webPkg.dependencies["react-router"]).toBe("8.3.1");
+      expect(webPkg.dependencies["react-router"]).toBe("8.5.3");
       expect(webPkg.dependencies["react-router-dom"]).toBeUndefined();
       expect(files["apps/web/src/main.tsx"]).toContain("<Theme theme={neutralTheme} mode=\"light\">");
       expect(files["apps/web/src/main.tsx"].indexOf("@astryxdesign/core/astryx.css")).toBeLessThan(
