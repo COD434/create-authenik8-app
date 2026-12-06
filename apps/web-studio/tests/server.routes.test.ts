@@ -91,6 +91,61 @@ describe("build agent route", () => {
     expect((await pending).status).toBe(200);
   });
 
+  it("caps a run at 30 minutes by default", async () => {
+    const pending = runAgent("build something");
+    await vi.waitFor(() => expect(agentCalls).toHaveLength(1));
+
+    expect(agentCalls[0]!.timeoutMs).toBe(30 * 60_000);
+
+    resolveRun(agentSuccess);
+    expect((await pending).status).toBe(200);
+  });
+
+  it("honours AUTHENIK8_AGENT_TIMEOUT_MS", async () => {
+    vi.stubEnv("AUTHENIK8_AGENT_TIMEOUT_MS", "120000");
+    try {
+      const pending = runAgent("build something");
+      await vi.waitFor(() => expect(agentCalls).toHaveLength(1));
+
+      expect(agentCalls[0]!.timeoutMs).toBe(120_000);
+
+      resolveRun(agentSuccess);
+      expect((await pending).status).toBe(200);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("clamps a too-small AUTHENIK8_AGENT_TIMEOUT_MS to one minute", async () => {
+    vi.stubEnv("AUTHENIK8_AGENT_TIMEOUT_MS", "5000");
+    try {
+      const pending = runAgent("build something");
+      await vi.waitFor(() => expect(agentCalls).toHaveLength(1));
+
+      expect(agentCalls[0]!.timeoutMs).toBe(60_000);
+
+      resolveRun(agentSuccess);
+      expect((await pending).status).toBe(200);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("falls back to the default when AUTHENIK8_AGENT_TIMEOUT_MS is unusable", async () => {
+    vi.stubEnv("AUTHENIK8_AGENT_TIMEOUT_MS", "soon");
+    try {
+      const pending = runAgent("build something");
+      await vi.waitFor(() => expect(agentCalls).toHaveLength(1));
+
+      expect(agentCalls[0]!.timeoutMs).toBe(30 * 60_000);
+
+      resolveRun(agentSuccess);
+      expect((await pending).status).toBe(200);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("runs the agent in the sandbox with auto-approve and streams the outcome", async () => {
     const pending = runAgent("a barbershop booking app");
     await vi.waitFor(() => expect(agentCalls).toHaveLength(1));

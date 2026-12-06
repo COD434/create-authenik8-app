@@ -169,6 +169,25 @@ function emitAgentResult(emitAgent: (payload: Record<string, unknown>) => void, 
   emitAgent({ agent: { phase: "done", ok: result.ok, errorCode: result.errorCode, exitCode: result.exitCode, durationMs: result.durationMs, sessionId: result.sessionId, auth, outputTail, ...(result.ok ? {} : { errorTail }), ...(errorMessage ? { errorMessage } : {}) } });
 }
 
+/**
+ * Wall-clock cap for a single agent run. Ten minutes (the adapter default)
+ * was not enough for a real build: a free model can spend it all mid-run and
+ * get killed after the files are already written. The run stays abortable by
+ * closing the page, so a longer cap only ever holds a connected client.
+ */
+const DEFAULT_AGENT_TIMEOUT_MS = 30 * 60_000;
+const MIN_AGENT_TIMEOUT_MS = 60_000;
+const MAX_AGENT_TIMEOUT_MS = 120 * 60_000;
+
+/** `AUTHENIK8_AGENT_TIMEOUT_MS`, clamped; anything unusable falls back to the default. */
+function agentTimeoutMs(env: NodeJS.ProcessEnv): number {
+  const raw = env.AUTHENIK8_AGENT_TIMEOUT_MS?.trim();
+  if (raw === undefined || raw === "") return DEFAULT_AGENT_TIMEOUT_MS;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) return DEFAULT_AGENT_TIMEOUT_MS;
+  return Math.min(MAX_AGENT_TIMEOUT_MS, Math.max(MIN_AGENT_TIMEOUT_MS, Math.round(parsed)));
+}
+
 async function runAgent(ctx: RouteContext, prompt: string, launch: Extract<AgentLaunch, { ok: true }>, profile: z.infer<typeof agentProfileSchema>): Promise<void> {
   const { deps, res, session } = ctx;
   res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
@@ -181,6 +200,7 @@ async function runAgent(ctx: RouteContext, prompt: string, launch: Extract<Agent
     const result = await deps.agentRuntime.run({
       prompt: `${AGENT_PREAMBLES[profile]}\n\nBrief: ${prompt}`,
       cwd: deps.sandboxRoot, autoApprove: true, signal: abort.signal,
+      timeoutMs: agentTimeoutMs(process.env),
       ...(launch.model !== undefined ? { model: launch.model } : {}),
       ...(launch.env !== undefined ? { env: launch.env } : {}),
       onEvent: (event) => { if (!res.destroyed) emitAgent({ agentEvent: event }); },
