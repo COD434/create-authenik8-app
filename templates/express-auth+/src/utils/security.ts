@@ -113,7 +113,15 @@ export function agentIdentityConfig(): AgentIdentityConfig | undefined {
   if (!Object.keys(result.data).length) return undefined;
 
   const registry = result.data;
+  const maxDelegationDepth = process.env.AUTHENIK8_MAX_DELEGATION_DEPTH
+    ? Number(process.env.AUTHENIK8_MAX_DELEGATION_DEPTH)
+    : undefined;
+  const maxDelegationTtlSeconds = process.env.AUTHENIK8_MAX_DELEGATION_TTL_SECONDS
+    ? Number(process.env.AUTHENIK8_MAX_DELEGATION_TTL_SECONDS)
+    : undefined;
   return {
+    ...(Number.isInteger(maxDelegationDepth) ? { maxDelegationDepth } : {}),
+    ...(Number.isInteger(maxDelegationTtlSeconds) ? { maxDelegationTtlSeconds } : {}),
     resolveAgent: async (agentId) => {
       const scopes = Object.prototype.hasOwnProperty.call(registry, agentId)
         ? registry[agentId]

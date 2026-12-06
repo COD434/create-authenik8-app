@@ -46,6 +46,10 @@ export async function initAuthenik8(): Promise<AuthInstance> {
   const agentRegistry = JSON.parse(env.AUTHENIK8_AGENTS) as Record<string, string[]>;
   const agent = Object.keys(agentRegistry).length
     ? {
+        maxDelegationDepth: env.AUTHENIK8_MAX_DELEGATION_DEPTH,
+        ...(env.AUTHENIK8_MAX_DELEGATION_TTL_SECONDS
+          ? { maxDelegationTtlSeconds: env.AUTHENIK8_MAX_DELEGATION_TTL_SECONDS }
+          : {}),
         resolveAgent: async (agentId: string) => {
           const scopes = Object.prototype.hasOwnProperty.call(agentRegistry, agentId)
             ? agentRegistry[agentId]
@@ -65,6 +69,12 @@ export async function initAuthenik8(): Promise<AuthInstance> {
     agent,
     jwtExpiry: "15m",
     redis,
+    ...(env.AUTHENIK8_REDIS_KEY_PREFIX
+      ? { redisKeyPrefix: env.AUTHENIK8_REDIS_KEY_PREFIX }
+      : {}),
+    audit: env.AUTHENIK8_AUDIT_SIGNING_SECRET
+      ? { signingSecret: env.AUTHENIK8_AUDIT_SIGNING_SECRET }
+      : undefined,
     oauth: Object.keys(oauth).length ? oauth : undefined,
     identityAdapter,
     trustedProxyCidrs: env.TRUSTED_PROXY_CIDRS,

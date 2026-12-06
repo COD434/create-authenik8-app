@@ -132,7 +132,7 @@ describe("authenik8-mcp protocol surface", () => {
       preset: "fullstack",
       database: "postgresql",
       generatedBy: { package: "create-authenik8-app", version: "2.4.4" },
-      engine: { package: "authenik8-core", version: "2.0.7" },
+      engine: { package: "authenik8-core", version: "2.1.0" },
     });
   });
 

@@ -14,6 +14,11 @@ cpSync('download.html', 'dist/download.html', { recursive: true });
 cpSync('pricing.html', 'dist/pricing.html', { recursive: true });
 cpSync('style.css', 'dist/style.css', { recursive: true });
 cpSync('authenik8-mark.svg', 'dist/authenik8-mark.svg', { recursive: true });
+cpSync('favicon.svg', 'dist/favicon.svg', { recursive: true });
+cpSync('apple-touch-icon.png', 'dist/apple-touch-icon.png', { recursive: true });
+cpSync('og-image.png', 'dist/og-image.png', { recursive: true });
+cpSync('robots.txt', 'dist/robots.txt', { recursive: true });
+cpSync('sitemap.xml', 'dist/sitemap.xml', { recursive: true });
 cpSync('assets/integrations', 'dist/assets/integrations', { recursive: true });
 
 // Bundle the EmberField React component (React + ReactDOM included) into a

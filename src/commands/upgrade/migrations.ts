@@ -41,5 +41,25 @@ export function coreMigrationActions(from: string, to: string): UpgradeAction[] 
     });
   }
 
+  const sourceBefore209 =
+    source.major < 2 ||
+    (source.major === 2 && source.minor === 0 && source.patch < 9);
+  const targetIncludes209 =
+    target.major > 2 ||
+    (target.major === 2 && (target.minor > 0 || target.patch >= 9));
+  if (sourceBefore209 && targetIncludes209) {
+    actions.push({
+      id: "engine.agent-audit-v2.1.0",
+      kind: "recommended",
+      title: "Adopt the v2.1.0 agent-trust and audit capabilities",
+      detail: [
+        "Review new agent controls: maxDelegationTtlSeconds/maxDelegationDepth, bounded agent-to-agent chaining (issueChainedToken), and fail-closed authorizeDelegation context (requestedTtlSeconds/humanExpiresAt/delegatorActorChain).",
+        "Optionally configure audit.signingSecret to emit tamper-evident HMAC-signed audit events (verify with verifyAuditEventIntegrity) and expose a JWKS endpoint for downstream verification.",
+        "Wire risk/authorization/redisKeyPrefix/security settings explicitly for new projects; keep existing session-invalidation planning from the v2 hardening migration.",
+      ].join(" "),
+      references: ["authenik8-core CHANGELOG.md", "AGENT_IDENTITY.md", "THREAT_MODEL.md"],
+    });
+  }
+
   return actions;
 }
