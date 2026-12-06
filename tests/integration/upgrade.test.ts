@@ -32,7 +32,7 @@ describe("generated project upgrade plans", () => {
 
       expect(plan.status).toBe("current");
       expect(plan.versions).toMatchObject({
-        generator: { project: "2.5.9", target: "2.5.9" },
+        generator: { project: "2.5.10", target: "2.5.10" },
         engine: {
           manifest: "2.1.0",
           declared: "2.1.0",
@@ -96,11 +96,11 @@ describe("generated project upgrade plans", () => {
       expect(result).toMatchObject({
         status: "acknowledged",
         previous: { generator: "2.3.0", engine: "2.0.3" },
-        current: { generator: "2.5.9", engine: "2.1.0" },
+        current: { generator: "2.5.10", engine: "2.1.0" },
       });
       expect(after).toEqual({
         ...before,
-        generatedBy: { ...before.generatedBy, version: "2.5.9" },
+        generatedBy: { ...before.generatedBy, version: "2.5.10" },
         engine: { ...before.engine, version: "2.1.0" },
       });
     } finally {
