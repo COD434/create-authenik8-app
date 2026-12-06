@@ -68,6 +68,50 @@ function autoScroll(force = false) {
   }
   updateJumpLatest();
 }
+restoreDraft();
+
+if (jumpLatestBtn !== null) {
+  jumpLatestBtn.addEventListener("click", () => scrollToLatest("smooth"));
+}
+scrollContainer().addEventListener("scroll", () => updateJumpLatest(), { passive: true });
+messagesEl.addEventListener("scroll", () => updateJumpLatest(), { passive: true });
+
+const DRAFT_KEY = "authenik8.studio.draft";
+let msgSeq = 0;
+function nextMsgId() { return `m_${Date.now().toString(36)}_${++msgSeq}`; }
+function saveDraft() {
+  if (promptEl === null) return;
+  try {
+    const value = promptEl.value;
+    if (value.length === 0) {
+      localStorage.removeItem(DRAFT_KEY);
+      return;
+    }
+    localStorage.setItem(DRAFT_KEY, value);
+  } catch (error) {
+    void error; // Ignore storage failures (private mode / blocked storage).
+  }
+}
+function clearDraft() {
+  try { localStorage.removeItem(DRAFT_KEY); } catch (error) { void error; /* ignore blocked storage */ }
+}
+function restoreDraft() {
+  if (promptEl === null) return;
+  try {
+    const value = localStorage.getItem(DRAFT_KEY);
+    if (typeof value === "string" && value.length > 0 && promptEl.value.length === 0) {
+      promptEl.value = value;
+      promptEl.style.height = "auto";
+      promptEl.style.height = `${Math.min(promptEl.scrollHeight, 190)}px`;
+    }
+  } catch (error) {
+    void error; // Ignore storage failures (private mode / blocked storage).
+  }
+}
+if (promptEl !== null) {
+  promptEl.addEventListener("input", saveDraft);
+}
+restoreDraft();
 
 if (jumpLatestBtn !== null) {
   jumpLatestBtn.addEventListener("click", () => scrollToLatest("smooth"));
