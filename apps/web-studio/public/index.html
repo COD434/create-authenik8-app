@@ -150,76 +150,7 @@
       </div>
 
       <div class="sidebar-foot">
-        <div class="sidebar-status" title="Local workspace status">
-          <span class="status-dot" data-tone="ok" aria-hidden="true"></span>
-          <span id="usage-line">local · BYOK · no telemetry</span>
-        </div>
-        <button id="settings-btn" class="nav-item settings-item" type="button" title="Settings">
-          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1"/></svg>
-          <span class="nav-label">Settings</span>
-        </button>
-      </div>
-    </aside>
-
-    <div class="workspace">
-      <header class="topbar">
-        <div class="topbar-left">
-          <button id="sidebar-open" class="icon-btn mobile-only" type="button" title="Open navigation" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">
-            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.6 4.4h10.8M2.6 8h10.8M2.6 11.6h10.8"/></svg>
-          </button>
-          <nav class="crumbs" aria-label="Breadcrumb">
-            <span class="crumb-muted">Workspace</span>
-            <span class="crumb-sep" aria-hidden="true">/</span>
-            <span class="crumb-current" aria-current="page">Local workspace</span>
-          </nav>
-          <span id="workspace-status" class="status-chip" data-tone="idle">
-            <span class="status-dot" aria-hidden="true"></span>
-            <span id="workspace-status-text" aria-live="polite">Conversation</span>
-          </span>
-        </div>
-        <div class="topbar-right">
-          <button id="palette-open" class="command-trigger" type="button" title="Open commands (Ctrl/Cmd + K)">
-            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7.2" cy="7.2" r="4.3"/><path d="m10.5 10.5 3 3"/></svg>
-            <span class="command-trigger-label">Commands</span>
-            <kbd id="palette-key">Ctrl K</kbd>
-          </button>
-          <label class="theme-control" title="Appearance">
-            <svg class="icon theme-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.5v1.4M8 13.1v1.4M1.5 8h1.4M13.1 8h1.4M3.4 3.4l1 1M11.6 11.6l1 1M12.6 3.4l-1 1M4.4 11.6l-1 1"/></svg>
-            <span class="sr-only">Appearance</span>
-            <select id="theme-select">
-              <option value="system">System</option>
-              <option value="dark">Dark</option>
-              <option value="light">Light</option>
-            </select>
-          </label>
-        </div>
-      </header>
-
-      <main id="main" class="workspace-main">
-        <section class="chat" aria-label="Conversation" data-mode="initial">
-          <div class="welcome-header" role="navigation" aria-label="Welcome links">
-            <a class="welcome-header-link" href="/docs">Docs</a>
-            <a class="welcome-header-link" href="/docs">Product</a>
-            <a class="welcome-header-link" href="/docs">Contact</a>
-          </div>
-          <div id="sr-status" class="sr-only" aria-live="polite" aria-atomic="true"></div>
-          <div id="messages" class="messages"></div>
-<div id="tools" class="tools" hidden></div>
-          <div id="execution-timeline-head" class="execution-timeline-head" hidden>
-            <span class="execution-timeline-title">Execution</span>
-            <span id="execution-timeline-status" class="execution-timeline-status">Idle</span>
-          </div>
-          <section id="execution-timeline" class="execution-timeline" hidden aria-label="Execution timeline"></section>
-          <button id="jump-latest" class="jump-latest" type="button" aria-hidden="true" tabindex="-1">
-            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.2v8.2M4.7 8.7 8 12l3.3-3.3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span>Jump to latest</span>
-          </button>
-
-          <div id="welcome" class="welcome">
-            <div class="welcome-inner">
-              <img src="/studio/authenik8-logo.svg" alt="" width="58" height="58" />
-              <h1 class="welcome-heading">What do you want to make?</h1>
-              <p class="welcome-lead">Type your idea in plain words. Studio will build a real app for you.</p>
+        <div class="sidebar-status" title="On your computer. No tracking.</p>
               <div class="welcome-diff" aria-label="How Studio is different">
                 <p class="welcome-diff-title">How this is different from ChatGPT or Lovable</p>
                 <ul class="welcome-diff-list">
@@ -269,6 +200,14 @@
               </div>
 
               <div id="composer-options" class="composer-options" hidden>
+                <div class="connection-block">
+                                      <div class="field-label-row">
+                    <span class="field-label">OpenCode connection</span>
+                    <button id="opencode-refresh" class="ghost-mini-btn" type="button">Check</button>
+                  </div>
+                  <p id="opencode-status" class="key-status" role="status">Checking OpenCode...</p>
+                  <p class="field-note">If OpenCode is connected, the agent can build without an OpenRouter key. To connect, run <code>opencode auth login</code> in a terminal, then click Check.</p>
+                </div>
                 <div class="connection-block">
                   <label class="field" for="key">
                     <span class="field-label">OpenRouter key <em>optional</em></span>

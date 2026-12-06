@@ -4550,3 +4550,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
   0%, 100% { transform: scale(0.9); opacity: 0.5; }
   50% { transform: scale(1); opacity: 1; }
 }
+
+.field-label-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.ghost-mini-btn{border:1px solid var(--border);background:transparent;color:var(--text-2);font:inherit;font-size:11px;padding:4px 10px;border-radius:999px;cursor:pointer}
+.ghost-mini-btn:hover{color:var(--text-1);border-color:var(--text-3)}

@@ -32,11 +32,12 @@ import { handleTemplateRoute } from "./routes/template.js";
 import { handleAgentRoute } from "./routes/agent.js";
 import { handleChatRoute } from "./routes/chat.js";
 import { handleIntelligenceRoutes } from "./routes/intelligence.js";
+import { handleOpenCodeRoute } from "./routes/opencode.js";
 
 export type { WebStudioDeps } from "./studio-types.js";
 /**
  * Studio Web (M5 v1): a localhost ChatGPT-style builder chat with a sandboxed
- * tool loop — the model can list, read, and write real files, streamed over
+ * tool loop - the model can list, read, and write real files, streamed over
  * the Authenik8 models gateway (BYOK, free OpenRouter models).
  *
  * Trust boundary:
@@ -171,7 +172,7 @@ async function dispatchRoute(ctx: RouteContext): Promise<boolean> {
   const handlers = [
     serveStaticFile, handleCodeRabbitRoutes, handleModelRoutes, handleHistoryRoutes, handleGithubRoutes,
     handleDeployRoutes, handleSubagentRoutes, handleProjectRoutes, handleRunRoutes, handleTemplateRoute,
-    handleAgentRoute, handleChatRoute, handleIntelligenceRoutes,
+    handleAgentRoute, handleChatRoute, handleIntelligenceRoutes, handleOpenCodeRoute,
   ];
   for (const handler of handlers) {
     if (await handler(ctx)) return true;
@@ -234,7 +235,7 @@ async function handle(
 export type StudioStartOptions = {
   /** Preferred port; it falls back to the next ten when busy (default: PORT env or 4870). */
   port?: number;
-  /** Called once the server answers on its final URL — the launcher opens the browser here. */
+  /** Called once the server answers on its final URL - the launcher opens the browser here. */
   onReady?: (url: string) => void;
 };
 
@@ -258,7 +259,7 @@ function maxToolRoundsFromEnv(): number {
 
 /**
  * Boot the studio with port discipline: a busy preferred port falls back to
- * the next ten before giving up with a clear message — a first-run developer
+ * the next ten before giving up with a clear message - a first-run developer
  * meets the URL line, never a raw EADDRINUSE stack. Returns the server so a
  * programmatic caller (tests) can close it.
  */
@@ -279,7 +280,7 @@ export function startStudio(options: StudioStartOptions = {}): Server {
   const maxToolRounds = maxToolRoundsFromEnv();
 
   // The agent runtime spawns opencode directly (no shell), so npm's .cmd
-  // shims never resolve on Windows — resolve the underlying executable the
+  // shims never resolve on Windows - resolve the underlying executable the
   // installed CLI actually ships (npm global @opencode/cli, the official
   // installer layout), with OPENCODE_PATH as the explicit override. When
   // nothing is found the bare "opencode" stays: a PATH spawn works on POSIX,

@@ -599,3 +599,32 @@ function flipMove(el, measure = null) {
   }).observe(messagesEl, { childList: true, subtree: true });
 })();
 
+
+async function refreshOpenCodeStatus() {
+  const el = document.getElementById('opencode-status');
+  const agentStatus = document.getElementById('agent-runtime-status');
+  if (el) el.textContent = 'Checking OpenCode...';
+  try {
+    const res = await fetch('/api/opencode/status');
+    const data = await res.json();
+    if (!data.installed) {
+      if (el) el.textContent = 'OpenCode is not installed on this computer.';
+      if (agentStatus) agentStatus.textContent = 'OpenCode is not installed. Install it, then run "opencode auth login".';
+      return;
+    }
+    if (data.connected) {
+      const names = Array.isArray(data.providers) && data.providers.length ? data.providers.join(', ') : 'connected';
+      if (el) el.textContent = 'Connected. Ready to use: ' + names + '.';
+      if (agentStatus) agentStatus.textContent = 'OpenCode connected (' + names + '). Ready to build.';
+    } else {
+      if (el) el.textContent = 'OpenCode is installed, but not connected. Run "opencode auth login" in a terminal.';
+      if (agentStatus) agentStatus.textContent = 'OpenCode is installed but not connected. Run "opencode auth login" in a terminal.';
+    }
+  } catch {
+    if (el) el.textContent = 'Could not check OpenCode status.';
+    if (agentStatus) agentStatus.textContent = 'Could not check OpenCode status.';
+  }
+}
+document.getElementById('opencode-refresh')?.addEventListener('click', () => { void refreshOpenCodeStatus(); });
+document.getElementById('agent-btn')?.addEventListener('click', () => { void refreshOpenCodeStatus(); });
+void refreshOpenCodeStatus();
