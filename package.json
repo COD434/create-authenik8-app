@@ -1,6 +1,6 @@
 {
   "name": "create-authenik8-app",
-  "version": "2.5.7",
+  "version": "2.5.8",
   "description": " Fast Express + TypeScript auth starter with secure JWT, refresh rotation, Redis, RBAC, OAuth & Prisma.\nPowered by the Authenik8 Identity Engine.",
   "bin": {
     "create-authenik8-app": "dist/src/bin/cli.js"
@@ -33,7 +33,7 @@
   },
   "dependencies": {
     "@inquirer/core": "^11.2.1",
-    "authenik8-core": "2.0.9",
+    "authenik8-core": "2.1.0",
     "chalk": "^6.0.0",
     "fs-extra": "^11.3.4",
     "inquirer": "^12.11.1",
