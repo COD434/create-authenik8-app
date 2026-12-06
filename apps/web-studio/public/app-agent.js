@@ -13,8 +13,26 @@ const agentStatus = document.getElementById("agent-status");
 const agentState = document.getElementById("agent-state");
 const agentOutput = document.getElementById("agent-output");
 const agentRunBtn = document.getElementById("agent-run");
+const agentRuntimeStatus = document.getElementById("agent-runtime-status");
 let agentRunning = false;
 let agentOpener = null;
+
+async function refreshAgentRuntimeStatus() {
+  if (!agentRuntimeStatus) return;
+  agentRuntimeStatus.textContent = "Checking OpenCode...";
+  try {
+    const res = await fetch("/api/agent/status");
+    const body = await res.json().catch(() => ({}));
+    if (body && body.available === true) {
+      const p = typeof body.path === "string" ? body.path : "opencode";
+      agentRuntimeStatus.textContent = `OpenCode ready (${p})`;
+    } else {
+      agentRuntimeStatus.textContent = "OpenCode not detected. Install OpenCode or set OPENCODE_PATH, then reopen this dialog.";
+    }
+  } catch {
+    agentRuntimeStatus.textContent = "Could not check OpenCode status.";
+  }
+}
 
 function openAgent(opener) {
   if (!agentOverlay.hidden) {
@@ -34,6 +52,7 @@ function openAgent(opener) {
   agentForm.hidden = false;
   agentStatus.hidden = true;
   agentBrief.focus();
+  void refreshAgentRuntimeStatus();
 }
 
 function closeAgent() {

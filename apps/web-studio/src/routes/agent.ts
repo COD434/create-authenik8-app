@@ -1,7 +1,10 @@
 import { mkdir } from "node:fs/promises";
+import { homedir } from "node:os";
 
 import { CANON_BUILD_PROMPT } from "@authenik8/engineering-canon";
 import { z } from "zod";
+
+import { resolveOpenCodePath } from "../opencode-path.js";
 
 import {
   createLegacyAgentAdapterState,
@@ -28,7 +31,10 @@ const agentBodySchema = z.object({
   profile: agentProfileSchema.optional(),
 });
 
-function friendlyAgentError(output: string): string | null {
+function friendlyAgentError(output: string, errorCode?: string | null): string | null {
+  if (errorCode === "runtime_missing" || errorCode === "spawn_failed") {
+    return "OpenCode was not found on this machine. Install OpenCode or set OPENCODE_PATH, then restart Studio.";
+  }
   if (output.includes('"type":"provider.auth"') || /User not found|Unauthorized|invalid api key/i.test(output)) {
     return "OpenRouter authentication failed. Check the API key in Studio and retry.";
   }
@@ -105,7 +111,7 @@ function createAgentEmitter(res: import("node:http").ServerResponse): (payload: 
 function emitAgentResult(emitAgent: (payload: Record<string, unknown>) => void, result: Awaited<ReturnType<RouteContext["deps"]["agentRuntime"]["run"]>>): void {
   const outputTail = result.stdout.slice(-AGENT_OUTPUT_TAIL_CHARS);
   const errorTail = result.stderr.slice(-AGENT_OUTPUT_TAIL_CHARS);
-  const errorMessage = result.ok ? null : friendlyAgentError(`${outputTail}\n${errorTail}`);
+  const errorMessage = result.ok ? null : friendlyAgentError(`${outputTail}\n${errorTail}`, result.errorCode);
   emitAgent({ agent: { phase: "done", ok: result.ok, errorCode: result.errorCode, exitCode: result.exitCode, durationMs: result.durationMs, sessionId: result.sessionId, outputTail, ...(result.ok ? {} : { errorTail }), ...(errorMessage ? { errorMessage } : {}) } });
 }
 
@@ -138,6 +144,11 @@ async function runAgent(ctx: RouteContext, prompt: string, apiKey: string, model
 /** Run the OpenCode agent against the sandbox, streaming its events over SSE. */
 export async function handleAgentRoute(ctx: RouteContext): Promise<boolean> {
   const { req, res, session, url } = ctx;
+  if (url.pathname === "/api/agent/status" && req.method === "GET") {
+    const openCodePath = resolveOpenCodePath(process.env, homedir(), process.platform);
+    sendJson(res, 200, { available: openCodePath !== null, path: openCodePath });
+    return true;
+  }
   if (url.pathname !== "/api/agent" || req.method !== "POST") return false;
 
   if (session.agentBusy) {
