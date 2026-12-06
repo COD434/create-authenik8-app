@@ -204,6 +204,9 @@ a.chip:hover{border-color:var(--forest);color:var(--forest);transform:translateY
 .o-tip span{display:block;font-size:10px;color:rgba(255,255,255,.82);margin-top:2px}
 .o-tip::after{content:"";position:absolute;left:50%;top:100%;width:8px;height:8px;background:#1a1612;transform:translateX(-50%) rotate(45deg);margin-top:-4px}
 .o-sat:hover .o-tip,.o-sat:focus-within .o-tip,.o-sat.is-tip-open .o-tip{opacity:1;transform:translateX(-50%) translateY(0)}
+.o-sat:hover,.o-sat:focus-within,.o-sat.is-tip-open{z-index:6}
+.orbit:hover .o-spin,.orbit:hover .o-ico,.orbit:focus-within .o-spin,.orbit:focus-within .o-ico{animation-play-state:paused}
+.orbit.tips-open .o-spin,.orbit.tips-open .o-ico{animation-play-state:paused}
 .orbit.paused .o-spin,.orbit.paused .o-ico{animation-play-state:paused}
 @keyframes orb{to{transform:rotate(360deg)}}
 @keyframes orbC{from{transform:rotate(calc(var(--a) * -1))}to{transform:rotate(calc(var(--a) * -1 - 360deg))}}
@@ -872,6 +875,7 @@ if(orbit){
   var tipSats = orbit.querySelectorAll('.o-sat');
   function closeOrbitTips(except){
     tipSats.forEach(function(s){ if(s !== except) s.classList.remove('is-tip-open'); });
+    if(!orbit.querySelector('.o-sat.is-tip-open')) orbit.classList.remove('tips-open');
   }
   tipSats.forEach(function(sat){
     var btn = sat.querySelector('.o-tip-btn');
@@ -882,6 +886,7 @@ if(orbit){
       var open = sat.classList.contains('is-tip-open');
       closeOrbitTips(sat);
       sat.classList.toggle('is-tip-open', !open);
+      orbit.classList.toggle('tips-open', !open);
     });
   });
   document.addEventListener('click', function(e){
