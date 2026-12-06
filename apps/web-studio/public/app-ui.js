@@ -156,6 +156,18 @@ if (promptEl !== null) {
 }
 restoreDraft();
 
+document.addEventListener("click", (event) => {
+  const target = event.target instanceof Element ? event.target.closest(".welcome-example[data-prompt]") : null;
+  if (!(target instanceof HTMLElement) || promptEl === null) return;
+  const text = target.dataset.prompt ?? "";
+  if (!text) return;
+  promptEl.value = text;
+  promptEl.style.height = "auto";
+  promptEl.style.height = `${Math.min(promptEl.scrollHeight, 190)}px`;
+  promptEl.focus();
+  saveDraft();
+});
+
 function setWorkspaceStatus(text, tone = "idle") {
   if (workspaceStatus === null || workspaceStatusText === null) return;
   workspaceStatus.dataset.tone = tone;

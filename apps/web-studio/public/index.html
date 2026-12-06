@@ -218,13 +218,23 @@
           <div id="welcome" class="welcome">
             <div class="welcome-inner">
               <img src="/studio/authenik8-logo.svg" alt="" width="58" height="58" />
-              <h1 class="welcome-heading">What are we building today?</h1>
+              <h1 class="welcome-heading">What do you want to make?</h1>
+              <p class="welcome-lead">Type your idea in plain words. Studio will build a real app for you.</p>
+              <div class="welcome-diff" aria-label="How Studio is different">
+                <p class="welcome-diff-title">How this is different from ChatGPT or Lovable</p>
+                <ul class="welcome-diff-list">
+                  <li><strong>ChatGPT gives answers.</strong> Studio builds a working app.</li>
+                  <li><strong>It is not just a demo.</strong> Your app comes with sign in, user accounts, and saved data.</li>
+                  <li><strong>You keep it.</strong> The files stay on your computer. You can run, change, and share them.</li>
+                </ul>
+                <p class="welcome-diff-example">Try: <button type="button" class="welcome-example" data-prompt="Build a simple booking app for a hair salon. Customers can sign up, book a time, and see their bookings.">"Build a booking app for a hair salon."</button></p>
+              </div>
             </div>
           </div>
 
           <form id="composer" class="composer">
             <div class="composer-panel">
-              <textarea id="prompt" rows="1" placeholder="Describe what to build." spellcheck="false" aria-label="Message"></textarea>
+              <textarea id="prompt" rows="1" placeholder="Type your idea here..." spellcheck="false" aria-label="Message"></textarea>
               <div class="composer-bar">
                 <div class="composer-left">
                   <button id="composer-expand" class="composer-option" type="button" aria-expanded="false" aria-controls="composer-options">
@@ -261,24 +271,24 @@
               <div id="composer-options" class="composer-options" hidden>
                 <div class="connection-block">
                   <label class="field" for="key">
-                    <span class="field-label">OpenRouter key <em>only needed to send</em></span>
+                    <span class="field-label">OpenRouter key <em>optional</em></span>
                     <input id="key" type="password" autocomplete="off" placeholder="sk-or-…" />
                   </label>
-                  <p class="field-note">Free tier: 50 requests a day. The key stays in this tab's memory. It is never stored, logged, or sent anywhere except OpenRouter.</p>
+                  <p class="field-note">Free to start. Your key stays in this tab only. We do not save it.</p>
                   <p id="key-status" class="key-status" role="status">No key in this tab.</p>
                 </div>
                 <div class="composer-option-actions">
                   <button id="composer-agent" class="option-action" type="button">
                     <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.2 1.6 4.6 9h2.9l-1 5.4L13 7.2H9.6l1.6-5.6Z"/></svg>
-                    <span><strong>Build with agent</strong><small>Runs commands as your account. Use only with projects you trust.</small></span>
+                    <span><strong>Build with agent</strong><small>It can build a full app for you. Only use this on projects you trust.</small></span>
                   </button>
                   <button id="composer-template" class="option-action" type="button">
                     <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.2 6.4 8 2.2l5.8 4.2M3.6 13.8V8.2l4.4 3.2 4.4-3.2v5.6"/></svg>
-                    <span><strong>Start from template</strong><small>Generate a known Authenik8 project shape.</small></span>
+                    <span><strong>Start from a template</strong><small>Make a ready-made app starter.</small></span>
                   </button>
                   <button id="composer-ai-integration" class="option-action" type="button">
                     <svg class="icon" viewBox="0 0 16 16"><path d="M8 1.8v2.1M8 12.1v2.1M1.8 8h2.1m8.2 0h2.1"/><circle cx="8" cy="8" r="3.1"/></svg>
-                    <span><strong>Plan an AI capability</strong><small>Shape a feature around your users and business data.</small></span>
+                    <span><strong>Add an AI feature</strong><small>Plan a smart feature for your app.</small></span>
                   </button>
                 </div>
               </div>
@@ -313,10 +323,10 @@
             <div id="preview-stage" class="preview-stage" data-viewport="desktop">
               <iframe id="preview-frame" sandbox="allow-scripts allow-forms" title="Project preview"></iframe>
             </div>
-            <footer class="preview-foot">Sandbox preview (static files, or the running dev server when active). Project scripts run in an isolated origin.</footer>
+            <footer class="preview-foot">This is your app preview. It shows what you built.</footer>
           </div>
           <div class="inspector-panel" data-inspector-panel="diffs" hidden>
-            <div class="inspector-empty">No diffs loaded yet. Run a build or review to inspect file changes.</div>
+            <div class="inspector-empty">No file changes to show yet.</div>
             <div id="inspector-diffs" class="inspector-diff-host"></div>
           </div>
           <div class="inspector-panel" data-inspector-panel="terminal" hidden>
@@ -370,8 +380,8 @@
             <svg class="icon" viewBox="0 0 16 16"><path d="M9.2 1.6 4.6 9h2.9l-1 5.4L13 7.2H9.6l1.6-5.6Z"/></svg>
           </span>
           <div>
-            <h2>Build with the agent</h2>
-            <p id="agent-runtime-status">OpenCode works inside the sandbox.</p>
+            <h2>Build an app for you</h2>
+            <p id="agent-runtime-status">Tell it what you want. It will make the files.</p>
           </div>
         </div>
         <button id="agent-close" class="icon-btn modal-close" type="button" title="Close" aria-label="Close">
@@ -381,13 +391,13 @@
 
       <div id="agent-form" class="modal-body">
         <label class="field" for="agent-brief">
-          <span class="field-label">Project brief</span>
-          <textarea id="agent-brief" rows="5" placeholder="Describe the full project to generate. For example: a booking app for a barbershop with owner dashboards."></textarea>
+          <span class="field-label">What should it build?</span>
+          <textarea id="agent-brief" rows="5" placeholder="Example: a booking app for a barbershop. Customers can sign up, pick a time, and see their bookings."></textarea>
         </label>
-        <p class="warning">OpenCode runs with auto-approval as your Windows account. It can execute commands and access files, environment variables, and network resources available to that account. The workspace is not OS-isolated. Run it only on projects and tasks you trust. Close this page to abort a running build.</p>
-        <p class="run-note">An OpenRouter key is optional. Without one, the agent uses the providers already signed in for OpenCode on this machine (run <code>opencode auth login</code> in a terminal if you have not) and OpenCode picks its own model. With a key, the model list from Connect &gt; OpenRouter applies instead.</p>
+        <p class="warning">Only use this on projects you trust. The builder can run commands and read files on this computer while it works.</p>
+        <p class="run-note">No key needed if OpenCode is already signed in on this computer. If you add an OpenRouter key in Connect, Studio will use it.</p>
         <div class="modal-actions">
-          <button id="agent-run" class="btn-primary" type="button">Run agent</button>
+          <button id="agent-run" class="btn-primary" type="button">Start building</button>
         </div>
       </div>
 
@@ -431,7 +441,7 @@
           </span>
           <div>
             <h2>New from template</h2>
-            <p>Generate a known Authenik8 shape with the CLI.</p>
+            <p>Pick a starter and create it.</p>
           </div>
         </div>
         <button id="template-close" class="icon-btn modal-close" type="button" title="Close" aria-label="Close">
@@ -504,7 +514,7 @@
 
       <div id="template-actions" class="modal-actions template-actions">
         <p class="warning">This replaces the sandbox and resets the chat. Runs locally; nothing is uploaded.</p>
-        <button id="template-run" class="btn-primary" type="button">Generate project</button>
+        <button id="template-run" class="btn-primary" type="button">Create project</button>
       </div>
     </div>
   </div>
@@ -707,7 +717,7 @@
             <h3 class="intelligence-section-title">Automation library</h3>
             <button id="intelligence-recipe-toggle" class="btn-secondary intelligence-summary-refresh" type="button" aria-expanded="false" aria-controls="intelligence-recipe-form">New recipe</button>
           </div>
-          <p class="intelligence-note">Save reusable prompts. “Run in Studio” only prefills the composer — you review and send it. No background execution.</p>
+          <p class="intelligence-note">Save reusable prompts. “Run in Studio” only prefills the composer. you review and send it. No background execution.</p>
           <form id="intelligence-recipe-form" class="intelligence-capture" hidden>
             <div class="intelligence-capture-grid">
               <label class="field" for="intelligence-recipe-name"><span class="field-label">Name</span><input id="intelligence-recipe-name" maxlength="120" placeholder="e.g. Competitive gap brief" /></label>

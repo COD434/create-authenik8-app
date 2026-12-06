@@ -1434,12 +1434,12 @@ kbd {
 }
 .welcome-inner {
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
-  max-width: var(--column);
+  max-width: 680px;
   min-width: 0;
   margin: auto;
   padding: 18px 0 24px;
@@ -1484,6 +1484,56 @@ kbd {
   font-weight: 500;
   line-height: 1.35;
 }
+.welcome-lead {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.6;
+  max-width: 520px;
+}
+.welcome-diff {
+  margin-top: 10px;
+  width: 100%;
+  max-width: 620px;
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface, rgba(255,255,255,0.03));
+  padding: 14px 16px;
+}
+.welcome-diff-title {
+  margin: 0 0 10px;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.welcome-diff-list {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.welcome-diff-list li + li { margin-top: 6px; }
+.welcome-diff-list strong { color: var(--text-1); font-weight: 600; }
+.welcome-diff-example {
+  margin: 12px 0 0;
+  color: var(--text-3);
+  font-size: 12px;
+}
+.welcome-example {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--text-1);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.welcome-example:hover { color: var(--accent, var(--text-1)); }
 .welcome-inner > * {
   animation: msg-in-rise var(--dur-base) var(--ease-out) both;
 }

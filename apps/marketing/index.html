@@ -388,17 +388,17 @@ a.chip:hover{border-color:var(--forest);color:var(--forest);transform:translateY
 <section class="hero" id="top" aria-label="Introduction">
   <div class="pw hero-in">
     <div class="hero-copy">
-      <p class="eyebrow rv">Not another vibe-coding platform</p>
-      <h1 class="rv" style="--d:.06s">Build the app.<br><span class="mint">Start with identity.</span></h1>
-      <p class="lede rv" style="--d:.12s">Most AI builders stop at a prototype. Authenik8 gives you a real app with <b>users, rotating sessions, roles, and audit trails</b> built into the backend from the first prompt - local-first, BYOK, and yours to export.</p>
+      <p class="eyebrow rv">More than a demo builder</p>
+      <h1 class="rv" style="--d:.06s">Make a real app.<br><span class="mint">People can actually use it.</span></h1>
+      <p class="lede rv" style="--d:.12s">ChatGPT can give you code. Other builders can make a demo. Authenik8 builds an app that already has the important stuff: <b>sign in, user accounts, permissions, and a record of what happened</b>. It runs on your computer, and you keep the code.</p>
       <div class="hero-actions rv" style="--d:.18s">
         <a class="btn btn-mint" href="https://github.com/COD434/create-authenik8-app/releases/latest/download/Authenik8-Studio-Setup.exe">Download for Windows
           <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M3 3h8.5v8.5H3zM12.5 3H21v8.5h-8.5zM3 12.5h8.5V21H3zM12.5 12.5H21V21h-8.5z"/></svg>
         </a>
-        <a class="btn btn-ghost" href="#pricing">See plans &amp; waitlist</a>
+        <a class="btn btn-ghost" href="#pricing">See plans</a>
         <a class="tlink" href="/docs.html">Explore the docs <span class="ar" aria-hidden="true">↗</span></a>
       </div>
-      <p class="hero-note rv" style="--d:.24s">Runs <b>on your machine</b> · bring your own model key · no telemetry</p>
+      <p class="hero-note rv" style="--d:.24s">Runs <b>on your computer</b>. Use your own AI key. No tracking.</p>
     </div>
 
     <div class="orbit-wrap rv" style="--d:.2s" aria-hidden="true">
@@ -418,7 +418,7 @@ a.chip:hover{border-color:var(--forest);color:var(--forest);transform:translateY
         </div>
         <div class="o-core"><img src="authenik8-mark.svg" alt="" width="38" height="38"></div>
       </div>
-      <p class="o-cap">Your stack · one identity layer</p>
+      <p class="o-cap">Your tools. One sign-in system.</p>
     </div>
   </div>
 </section>
@@ -459,8 +459,8 @@ a.chip:hover{border-color:var(--forest);color:var(--forest);transform:translateY
       </article>
     </div>
     <div class="diff-cta rv">
-      <p>Want premium templates, hosted workflows, or team features? Join the waitlist after you&rsquo;ve seen what&rsquo;s free today.</p>
-      <a class="tlink" href="#pricing">See plans &amp; join the waitlist <span class="ar" aria-hidden="true">→</span></a>
+      <p>Want more features later? Try the free version first. Then join the waitlist if you want more.</p>
+      <a class="tlink" href="#pricing">See plans and join waitlist <span class="ar" aria-hidden="true">→</span></a>
     </div>
   </div>
 </section>
@@ -604,31 +604,31 @@ a.chip:hover{border-color:var(--forest);color:var(--forest);transform:translateY
   <div class="pw">
     <div class="sec-intro center rv">
       <p class="eyebrow">Built for the agent era</p>
-      <h2 id="agentTrustTitle">Ship AI features with real authority controls.</h2>
-      <p class="sub">Authenik8-core gives your app a trust layer for humans and agents &mdash; so you can build copilots, automations, and multi-agent workflows without handing out risky, all-powerful access.</p>
+      <h2 id="agentTrustTitle">Let AI help, but keep control.</h2>
+      <p class="sub">If your app uses AI helpers, Authenik8 gives them safe limits. Each helper gets only the access it needs. You can see what it did and turn it off fast.</p>
     </div>
 
     <div class="rv" style="display:flex;gap:8px;justify-content:center;margin:0 0 22px;flex-wrap:wrap">
-      <button type="button" class="atog on" data-atog="build" aria-pressed="true" style="border:1px solid var(--line);background:#fff;color:var(--ink);padding:10px 16px;border-radius:999px;font:inherit;font-size:12px;cursor:pointer">For builders</button>
-      <button type="button" class="atog" data-atog="biz" aria-pressed="false" style="border:1px solid var(--line);background:#fff;color:var(--ink);padding:10px 16px;border-radius:999px;font:inherit;font-size:12px;cursor:pointer">Business outcomes</button>
+      <button type="button" class="atog on" data-atog="build" aria-pressed="true" style="border:1px solid var(--line);background:#fff;color:var(--ink);padding:10px 16px;border-radius:999px;font:inherit;font-size:12px;cursor:pointer">For app makers</button>
+      <button type="button" class="atog" data-atog="biz" aria-pressed="false" style="border:1px solid var(--line);background:#fff;color:var(--ink);padding:10px 16px;border-radius:999px;font:inherit;font-size:12px;cursor:pointer">For business</button>
     </div>
 
     <div id="atog-build" class="atog-pane">
       <div class="cards">
         <article class="card rv">
           <span class="kick">Agent identity</span>
-          <h3>Agents are principals, not shared API keys</h3>
-          <p>Issue short-lived, scoped agent tokens with exact <code>resource:action</code> grants, their own sessions, and instant revocation. Human middleware rejects agent tokens.</p>
+          <h3>Each AI helper gets its own ID</h3>
+          <p>Give an AI helper a short pass with only the permissions it needs. You can cancel that pass at any time.</p>
         </article>
         <article class="card rv" style="--d:.08s">
-          <span class="kick">Delegation &amp; chaining</span>
-          <h3>&ldquo;Act on my behalf&rdquo; &mdash; safely</h3>
-          <p>Human-to-agent delegation is fail-closed and policy-checked. Agent-to-agent chains are bounded, with scope/TTL attenuation per hop and revocation inheritance.</p>
+          <span class="kick">Safe hand-offs</span>
+          <h3>Let an AI helper act for a person, safely</h3>
+          <p>A person can let an AI helper do a task for them. If that helper passes work to another helper, the permissions only get smaller, never bigger.</p>
         </article>
         <article class="card rv" style="--d:.16s">
-          <span class="kick">Proof &amp; containment</span>
-          <h3>See it, prove it, contain it</h3>
-          <p>Tamper-evident audit events (HMAC hash chain), risk/quarantine signals, live session revocation, and JWKS/ES256 key rotation for verifiable service-to-service trust.</p>
+          <span class="kick">See and stop problems</span>
+          <h3>See what happened. Stop bad actions fast.</h3>
+          <p>Your app keeps a record of who did what. If something looks wrong, you can block it right away.</p>
         </article>
       </div>
     </div>
@@ -636,19 +636,19 @@ a.chip:hover{border-color:var(--forest);color:var(--forest);transform:translateY
     <div id="atog-biz" class="atog-pane" hidden>
       <div class="cards">
         <article class="card rv">
-          <span class="kick">Ship faster, safer</span>
-          <h3>Launch AI features without rebuilding auth</h3>
-          <p>Give copilots and automations real permissions from day one &mdash; less custom security code, fewer delays, faster time to a trustworthy product.</p>
+          <span class="kick">Launch faster</span>
+          <h3>Add AI features without building security from scratch</h3>
+          <p>Your AI features can have real permissions from day one. That means less custom work and fewer mistakes.</p>
         </article>
         <article class="card rv" style="--d:.08s">
           <span class="kick">Reduce risk</span>
-          <h3>Limit blast radius when something goes wrong</h3>
-          <p>Revoke one session, one agent, or a whole delegation chain instantly. Contain suspicious behavior in real time instead of discovering it after the fact.</p>
+          <h3>Limit damage when something goes wrong</h3>
+          <p>Turn off one AI helper, one session, or a whole chain right away. Stop trouble now, not later.</p>
         </article>
         <article class="card rv" style="--d:.16s">
-          <span class="kick">Win trust &amp; compliance</span>
-          <h3>Prove who did what, on whose behalf</h3>
-          <p>Actor-chain provenance and verifiable audit evidence make actions attributable for customers, audits, and incident response &mdash; a foundation for B2B and regulated products.</p>
+          <span class="kick">Earn trust</span>
+          <h3>Show who did what</h3>
+          <p>You can show who did an action and who gave permission. That helps with customers, audits, and problems.</p>
         </article>
       </div>
     </div>
@@ -721,7 +721,7 @@ a.chip:hover{border-color:var(--forest);color:var(--forest);transform:translateY
   <div class="pw">
     <p class="eyebrow rv">Start with the right foundation</p>
     <h2 id="closingTitle" class="rv" style="--d:.06s">Make identity part of the first build.</h2>
-    <p class="rv" style="--d:.12s">Download Studio, describe your app, and watch the foundation - users, sessions, roles, audit - appear with it.</p>
+    <p class="rv" style="--d:.12s">Download Studio. Tell it what app you want. It builds it with sign in and user accounts already there.</p>
     <a class="btn btn-mint rv" style="--d:.18s" href="/download.html">Get Studio <span aria-hidden="true">↗</span></a>
   </div>
 </section>
