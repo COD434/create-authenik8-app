@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://authenik8.vercel.app/sitemap.xml
