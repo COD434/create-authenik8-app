@@ -51,7 +51,7 @@ function sendIntegrationFailure(res: RouteContext["res"], error: unknown): boole
 
 async function previewProject(ctx: RouteContext): Promise<void> {
   try {
-    sendJson(ctx.res, 200, await inspectGithubProject(ctx.deps.sandboxRoot));
+    sendJson(ctx.res, 200, await inspectGithubProject(ctx.workspaceRoot));
   } catch (error) {
     if (!sendIntegrationFailure(ctx.res, error)) throw error;
   }
@@ -126,7 +126,7 @@ async function publishProject(ctx: RouteContext): Promise<void> {
   }
   try {
     const result = await publishGithubProject({
-      sandboxRoot: ctx.deps.sandboxRoot,
+      sandboxRoot: ctx.workspaceRoot,
       token: parsed.data.token,
       repository: parsed.data.repository,
       ...(parsed.data.branch === undefined ? {} : { branch: parsed.data.branch }),

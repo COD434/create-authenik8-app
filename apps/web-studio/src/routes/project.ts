@@ -15,8 +15,8 @@ async function exportProject(ctx: RouteContext): Promise<void> {
   // Consistent with /api/run and /api/agent: the sandbox may not exist
   // yet (nothing has been generated). Bootstrap it so a first-run
   // export returns a valid empty ZIP instead of a 500.
-  await mkdir(deps.sandboxRoot, { recursive: true });
-  const files = await collectProjectFiles(deps.sandboxRoot);
+  await mkdir(ctx.workspaceRoot, { recursive: true });
+  const files = await collectProjectFiles(ctx.workspaceRoot);
   const zip = createZip(files);
   res.writeHead(200, {
     "content-type": "application/zip",
@@ -28,8 +28,8 @@ async function exportProject(ctx: RouteContext): Promise<void> {
 
 async function applyImport(ctx: RouteContext, imported: ProjectImport): Promise<void> {
   const { deps, res, runner, session, url } = ctx;
-  await mkdir(deps.sandboxRoot, { recursive: true });
-  const preview = await inspectProjectImport(deps.sandboxRoot, imported.files);
+  await mkdir(ctx.workspaceRoot, { recursive: true });
+  const preview = await inspectProjectImport(ctx.workspaceRoot, imported.files);
   if (url.pathname === "/api/import/preview") {
     sendJson(res, 200, {
       files: preview.files,
@@ -54,7 +54,7 @@ async function applyImport(ctx: RouteContext, imported: ProjectImport): Promise<
   let written = 0;
   let preserved = 0;
   for (const file of imported.files) {
-    const state = await importFileState(deps.sandboxRoot, file.path);
+    const state = await importFileState(ctx.workspaceRoot, file.path);
     if (state === "blocked") {
       sendJson(res, 409, { error: `The destination for ${file.path} changed during import. Stop the project and retry. Nothing further was imported.` });
       return;
@@ -63,7 +63,7 @@ async function applyImport(ctx: RouteContext, imported: ProjectImport): Promise<
       preserved++;
       continue;
     }
-    const target = resolveInsideSandbox(deps.sandboxRoot, file.path);
+    const target = resolveInsideSandbox(ctx.workspaceRoot, file.path);
     if (target === null) {
       sendJson(res, 422, { error: `The destination for ${file.path} is not allowed.` });
       return;
@@ -113,12 +113,12 @@ function parseChangedFiles(statusText: string): Array<{ status: string; path: st
 
 async function inspectorSnapshot(ctx: RouteContext): Promise<void> {
   const { deps, res } = ctx;
-  await mkdir(deps.sandboxRoot, { recursive: true });
-  const files = await collectProjectFiles(deps.sandboxRoot);
+  await mkdir(ctx.workspaceRoot, { recursive: true });
+  const files = await collectProjectFiles(ctx.workspaceRoot);
   const [status, diff, branch] = await Promise.all([
-    gitText(deps.sandboxRoot, ["status", "--short"]),
-    gitText(deps.sandboxRoot, ["diff", "--unified=2", "--no-color"]),
-    gitText(deps.sandboxRoot, ["branch", "--show-current"]),
+    gitText(ctx.workspaceRoot, ["status", "--short"]),
+    gitText(ctx.workspaceRoot, ["diff", "--unified=2", "--no-color"]),
+    gitText(ctx.workspaceRoot, ["branch", "--show-current"]),
   ]);
   const changedFiles = status ? parseChangedFiles(status) : [];
   sendJson(res, 200, {
@@ -150,15 +150,15 @@ export async function handleProjectRoutes(ctx: RouteContext): Promise<boolean> {
 
   if (url.pathname === "/api/project/diff" && req.method === "GET") {
     const requested = url.searchParams.get("path") ?? "";
-    const file = resolveInsideSandbox(ctx.deps.sandboxRoot, requested);
+    const file = resolveInsideSandbox(ctx.workspaceRoot, requested);
     if (file === null) {
       sendJson(res, 400, { error: "Invalid path." });
       return true;
     }
-    await mkdir(ctx.deps.sandboxRoot, { recursive: true });
-    const rel = path.relative(ctx.deps.sandboxRoot, file).replace(/\\/g, "/");
-    const diff = await gitText(ctx.deps.sandboxRoot, ["diff", "--unified=3", "--no-color", "--", rel]);
-    const staged = await gitText(ctx.deps.sandboxRoot, ["diff", "--cached", "--unified=3", "--no-color", "--", rel]);
+    await mkdir(ctx.workspaceRoot, { recursive: true });
+    const rel = path.relative(ctx.workspaceRoot, file).replace(/\\/g, "/");
+    const diff = await gitText(ctx.workspaceRoot, ["diff", "--unified=3", "--no-color", "--", rel]);
+    const staged = await gitText(ctx.workspaceRoot, ["diff", "--cached", "--unified=3", "--no-color", "--", rel]);
     sendJson(res, 200, { path: rel, diff: diff ?? "", staged: staged ?? "", available: diff !== null || staged !== null });
     return true;
   }

@@ -9,7 +9,7 @@ export async function handleCodeRabbitRoutes(ctx: RouteContext): Promise<boolean
   const { req, res, url } = ctx;
 
   if (url.pathname === "/api/coderabbit/status" && req.method === "GET") {
-    sendJson(res, 200, await codeRabbitStatus(ctx.deps.sandboxRoot));
+    sendJson(res, 200, await codeRabbitStatus(ctx.workspaceRoot));
     return true;
   }
 
@@ -28,8 +28,8 @@ export async function handleCodeRabbitRoutes(ctx: RouteContext): Promise<boolean
       sendJson(res, 400, { error: "Explicit review confirmation is required" });
       return true;
     }
-    await mkdir(ctx.deps.sandboxRoot, { recursive: true });
-    const result = await reviewWithCodeRabbit(ctx.deps.sandboxRoot);
+    await mkdir(ctx.workspaceRoot, { recursive: true });
+    const result = await reviewWithCodeRabbit(ctx.workspaceRoot);
     sendJson(res, result.ok ? 200 : 502, result);
     return true;
   }

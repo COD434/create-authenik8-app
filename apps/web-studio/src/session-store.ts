@@ -19,6 +19,20 @@ export const DEFAULT_SESSION_ID = "default";
 
 const SESSION_ID_PATTERN = /^[a-z0-9][a-z0-9-]{5,63}$/;
 
+/**
+ * Workspace (project files / preview) for a session.
+ *
+ * The default session keeps the base sandbox root for backward compatibility
+ * (existing projects live there). Every other session gets an isolated sibling
+ * directory so previews and files never carry over between sessions.
+ */
+export function sessionWorkspaceRoot(baseRoot: string, sessionId: string): string {
+  const base = path.resolve(baseRoot);
+  if (sessionId === DEFAULT_SESSION_ID) return base;
+  if (!isValidSessionId(sessionId)) throw new Error("Invalid session id");
+  return `${base}--session-${sessionId}`;
+}
+
 export type SessionSummary = {
   id: string;
   title: string;

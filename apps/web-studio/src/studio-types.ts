@@ -7,7 +7,7 @@ import type { LeaseManager } from "./directory-lease.js";
 import { RUNTIME_CONTEXT_PREFIX } from "./runtime-context.js";
 import type { Runner, RunnerHandlers } from "./runner.js";
 import { SessionLog } from "./session-log.js";
-import { DEFAULT_SESSION_ID, sessionLogPath } from "./session-store.js";
+import { DEFAULT_SESSION_ID, sessionLogPath, sessionWorkspaceRoot } from "./session-store.js";
 import type { Bridge } from "./template-bridge.js";
 
 /** The auto-router accepts app traffic, so it is the reliable first-run default. */
@@ -77,11 +77,23 @@ export type RouteContext = {
   req: IncomingMessage;
   res: ServerResponse;
   url: URL;
+  /** Active session's project workspace (per-session; not the log base). */
+  workspaceRoot: string;
 };
 
 export function sessionLog(deps: WebStudioDeps, session: StudioSession): SessionLog {
   session.log ??= new SessionLog(sessionLogPath(deps.sandboxRoot, session.activeSessionId));
   return session.log;
+}
+
+/** Resolve the per-session workspace root from the base sandbox root. */
+export function workspaceRootForSession(baseRoot: string, sessionId: string): string {
+  return sessionWorkspaceRoot(baseRoot, sessionId);
+}
+
+/** Active session's project workspace, computed from the (mutable) base root. */
+export function activeWorkspaceRoot(deps: WebStudioDeps, session: StudioSession): string {
+  return sessionWorkspaceRoot(deps.sandboxRoot, session.activeSessionId);
 }
 
 /**

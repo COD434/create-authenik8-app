@@ -111,7 +111,7 @@ async function seedFromTemplate(ctx: RouteContext, spec: TemplateSpec, bridge: B
     try {
       const seeded = await seedSandboxFrom({
         stagingProjectDir: result.projectDir,
-        sandboxRoot: deps.sandboxRoot,
+        sandboxRoot: ctx.workspaceRoot,
       });
       // The conversation described a sandbox that no longer exists.
       await sessionLog(deps, session).reset();

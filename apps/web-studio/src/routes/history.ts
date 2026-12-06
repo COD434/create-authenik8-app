@@ -19,6 +19,7 @@ async function createSessionRoute(ctx: RouteContext): Promise<void> {
   const id = await createSession(ctx.deps.sandboxRoot);
   ctx.session.activeSessionId = id;
   ctx.session.log = null;
+  ctx.session.runPort = null; // do not proxy a new session to the previous app
   sendJson(ctx.res, 201, { ok: true, id });
 }
 
@@ -33,6 +34,7 @@ async function activateSessionRoute(ctx: RouteContext): Promise<void> {
   if (!(await sessionExists(ctx.deps.sandboxRoot, parsed.data.id))) { sendJson(ctx.res, 404, { error: "Session not found" }); return; }
   ctx.session.activeSessionId = parsed.data.id;
   ctx.session.log = null;
+  ctx.session.runPort = null; // preview belongs to the active session
   sendJson(ctx.res, 200, { ok: true, id: ctx.session.activeSessionId });
 }
 
@@ -49,6 +51,6 @@ export async function handleHistoryRoutes(ctx: RouteContext): Promise<boolean> {
     sendJson(ctx.res, 200, { sessionId: ctx.session.activeSessionId, messages, plan: planFromMessages(messages) });
     return true;
   }
-  if (pathname === "/api/integrations" && method === "GET") { sendJson(ctx.res, 200, await readIntegrationStatus(ctx.deps.sandboxRoot)); return true; }
+  if (pathname === "/api/integrations" && method === "GET") { sendJson(ctx.res, 200, await readIntegrationStatus(ctx.workspaceRoot)); return true; }
   return false;
 }

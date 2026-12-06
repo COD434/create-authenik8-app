@@ -16,7 +16,8 @@ import {
   fromLegacyRunSseEvent,
 } from "./execution-events.js";
 import { isTrustedLocalMutation, sendJson, sseEvent } from "./http.js";
-import { type RouteContext, type StudioSession, type WebStudioDeps } from "./studio-types.js";
+import { activeWorkspaceRoot, type RouteContext, type StudioSession, type WebStudioDeps } from "./studio-types.js";
+import { DEFAULT_SESSION_ID } from "./session-store.js";
 import { servePreview } from "./preview.js";
 import { serveStaticFile } from "./routes/static.js";
 import { handleCodeRabbitRoutes } from "./routes/coderabbit.js";
@@ -105,7 +106,14 @@ function attachPreviewUpgrade(server: Server, session: StudioSession): void {
 export function createWebStudioServer(deps: WebStudioDeps): Server {
   // Single-user localhost tool: multiple durable conversations per sandbox.
   // /api/reset clears the active one; /api/sessions creates/switches sessions.
-  const session: StudioSession = { log: null, activeSessionId: "default", agentBusy: false, chatBusy: false, runRes: null, runPort: null };
+  const session: StudioSession = {
+    log: null,
+    activeSessionId: DEFAULT_SESSION_ID,
+    agentBusy: false,
+    chatBusy: false,
+    runRes: null,
+    runPort: null,
+  };
   // Directory leases are process-local and shared across chat turns. A builder
   // holds one for the duration of its synchronous child run.
   const leases = createLeaseManager();
@@ -196,7 +204,7 @@ function handlePreview(ctx: RouteContext): boolean {
   const method = ctx.req.method ?? "GET";
   const isRead = method === "GET" || method === "HEAD";
   if (isRead || ctx.session.runPort !== null) {
-    servePreview(ctx.deps.sandboxRoot, ctx.url, ctx.req, ctx.res, ctx.session.runPort);
+    servePreview(ctx.workspaceRoot, ctx.url, ctx.req, ctx.res, ctx.session.runPort);
   } else {
     sendJson(ctx.res, 405, { error: "Method not allowed" });
   }
@@ -207,7 +215,7 @@ async function handle(
   deps: WebStudioDeps, session: StudioSession, runner: Runner, leases: LeaseManager,
   maxToolRounds: number, req: IncomingMessage, res: ServerResponse,
 ): Promise<void> {
-  const ctx: RouteContext = { deps, session, runner, leases, maxToolRounds, req, res, url: new URL(req.url ?? "/", "http://127.0.0.1") };
+  const ctx: RouteContext = { deps, session, runner, leases, maxToolRounds, req, res, url: new URL(req.url ?? "/", "http://127.0.0.1"), workspaceRoot: activeWorkspaceRoot(deps, session) };
   try {
     if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method ?? "") && !isTrustedLocalMutation(req)) {
       sendJson(res, 403, { error: "This local action must come from the Studio page." });

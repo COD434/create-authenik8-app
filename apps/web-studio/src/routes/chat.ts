@@ -160,6 +160,7 @@ type GenerationContext = {
   signal: AbortSignal;
   compaction: { last: string };
   studio: StudioEmitter;
+  workspaceRoot: string;
 };
 
 type ChildBudget = { used: boolean };
@@ -167,7 +168,7 @@ type ChildBudget = { used: boolean };
 type CallContext = {
   gateway: Gateway;
   model: string;
-  sandboxRoot: string;
+  workspaceRoot: string;
   signal: AbortSignal;
   leases: LeaseManager;
   budget: ChildBudget;
@@ -246,7 +247,7 @@ async function executeBuilderCall(
       result: `Error: build_project needs a JSON object with a non-empty task string of at most ${SUBAGENT_MAX_TASK_CHARS} characters and a sandbox-relative directory string of at most ${BUILDER_MAX_DIRECTORY_CHARS} characters.`,
     };
   }
-  const acquired = context.leases.acquire(context.sandboxRoot, directory);
+  const acquired = context.leases.acquire(context.workspaceRoot, directory);
   if (!acquired.ok) {
     return { ok: false, result: `Error: build_project could not start: ${acquired.error}` };
   }
@@ -255,7 +256,7 @@ async function executeBuilderCall(
     const child = await runBuilder({
       gateway: context.gateway,
       model: context.model,
-      sandboxRoot: context.sandboxRoot,
+      sandboxRoot: context.workspaceRoot,
       task,
       signal: context.signal,
       lease: acquired.lease,
@@ -275,7 +276,7 @@ async function executeParentCall(call: ParentToolCall, context: CallContext): Pr
   const isReviewer = call.name === "review_project";
   const isBuilder = call.name === "build_project";
   if (!isExplorer && !isReviewer && !isBuilder) {
-    return executeTool(call.name, call.arguments, context.sandboxRoot);
+    return executeTool(call.name, call.arguments, context.workspaceRoot);
   }
   if (context.budget.used) {
     return {
@@ -307,7 +308,7 @@ async function executeParentCall(call: ParentToolCall, context: CallContext): Pr
     const child = await (isReviewer ? runReviewer : runExplorer)({
       gateway: context.gateway,
       model: context.model,
-      sandboxRoot: context.sandboxRoot,
+      sandboxRoot: context.workspaceRoot,
       task,
       signal: context.signal,
     });
@@ -386,7 +387,7 @@ async function prepareTurnMessages(
     // Tool rounds can change the project: refresh the snapshot before
     // the next model request. Unchanged snapshots are deduplicated.
     const refreshed = await buildRuntimeContext({
-      sandboxRoot: context.deps.sandboxRoot,
+      sandboxRoot: context.workspaceRoot,
       running: context.runner.isRunning(),
     }).catch(() => null);
     if (refreshed !== null) await ensureRuntimeContext(context.log, refreshed);
@@ -473,7 +474,7 @@ async function runGeneration(context: GenerationContext, model: string): Promise
       {
         gateway: context.gateway,
         model,
-        sandboxRoot: context.deps.sandboxRoot,
+        workspaceRoot: context.workspaceRoot,
         signal: context.signal,
         leases: context.leases,
         budget,
@@ -560,7 +561,7 @@ async function commitUserTurn(
   const { deps, runner, session } = ctx;
   const log = sessionLog(deps, session);
   const runtimeContext = await buildRuntimeContext({
-    sandboxRoot: deps.sandboxRoot,
+    sandboxRoot: ctx.workspaceRoot,
     running: runner.isRunning(),
   }).catch(() => null);
   if (runtimeContext !== null) {
@@ -674,6 +675,7 @@ export async function handleChatRoute(ctx: RouteContext): Promise<boolean> {
       signal: abort.signal,
       compaction: { last: "" },
       studio,
+      workspaceRoot: ctx.workspaceRoot,
     };
     await runGenerationWithFallback(generation, resolved.log, resolved.turnStart, resolved.model, abort.signal);
   } catch (error) {

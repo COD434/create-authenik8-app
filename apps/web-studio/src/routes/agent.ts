@@ -196,10 +196,10 @@ async function runAgent(ctx: RouteContext, prompt: string, launch: Extract<Agent
   session.agentBusy = true;
   const emitAgent = createAgentEmitter(res);
   try {
-    await mkdir(deps.sandboxRoot, { recursive: true });
+    await mkdir(ctx.workspaceRoot, { recursive: true });
     const result = await deps.agentRuntime.run({
       prompt: `${AGENT_PREAMBLES[profile]}\n\nBrief: ${prompt}`,
-      cwd: deps.sandboxRoot, autoApprove: true, signal: abort.signal,
+      cwd: ctx.workspaceRoot, autoApprove: true, signal: abort.signal,
       timeoutMs: agentTimeoutMs(process.env),
       ...(launch.model !== undefined ? { model: launch.model } : {}),
       ...(launch.env !== undefined ? { env: launch.env } : {}),
