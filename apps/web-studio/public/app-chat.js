@@ -408,6 +408,9 @@ function updateToolsVisibility() {
 async function loadModels() {
   const key = apiKey();
   const useOpenCode = document.getElementById('use-opencode')?.checked === true;
+  const source = useOpenCode ? "opencode" : "openrouter";
+  const storageKey = `authenik8.model.${source}`;
+  const previous = modelSelect.value;
   modelSelect.disabled = true;
   syncChatControls();
   try {
@@ -438,9 +441,16 @@ async function loadModels() {
         : "<option>no free tool-capable models found</option>";
     } else {
       modelSelect.disabled = false;
-      if (!useOpenCode && body.models.some((model) => model.id === "openrouter/free")) {
-        modelSelect.value = "openrouter/free";
-      }
+      let saved = null;
+      try { saved = localStorage.getItem(storageKey); } catch {}
+      const ids = new Set(body.models.map((m) => m.id));
+      const pick =
+        (saved && ids.has(saved) && saved) ||
+        (previous && ids.has(previous) && previous) ||
+        (!useOpenCode && ids.has("openrouter/free") && "openrouter/free") ||
+        body.models[0].id;
+      modelSelect.value = pick;
+      try { localStorage.setItem(storageKey, pick); } catch {}
       syncModelInfo();
     }
   } catch (error) {
@@ -472,7 +482,12 @@ function syncModelInfo() {
 
 keyInput.addEventListener("input", syncKeyState);
 keyInput.addEventListener("change", () => { syncKeyState(); void loadModels(); });
-modelSelect.addEventListener("change", syncModelInfo);
+modelSelect.addEventListener("change", () => {
+  syncModelInfo();
+  const useOpenCode = document.getElementById('use-opencode')?.checked === true;
+  const storageKey = `authenik8.model.${useOpenCode ? "opencode" : "openrouter"}`;
+  try { if (modelSelect.value) localStorage.setItem(storageKey, modelSelect.value); } catch {}
+});
 // Browse immediately on load, with no key anywhere in the flow.
 void loadModels();
 

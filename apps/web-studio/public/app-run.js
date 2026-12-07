@@ -492,7 +492,7 @@ function finalizeChatRun(ctx, error) {
 }
 
 async function executeChatRequest({ endpoint, body, key, model, useOpenCode }) {
-  chatRunning = true; chatController = new AbortController(); syncChatControls(); setWorkspaceStatus("Generating", "live");
+  chatRunning = true; chatController = new AbortController(); syncChatControls(); setWorkspaceStatus(useOpenCode ? "Generating with OpenCode" : "Generating", "live");
   closeComposerOptions(); historyEpoch++;
   const ctx = createChatRunCtx({ endpoint, body, key, model });
   announceStatus("Response started");
