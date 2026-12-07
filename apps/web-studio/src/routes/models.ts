@@ -1,14 +1,16 @@
 import type { ModelInfo } from "@authenik8/models";
 import { execFile } from "node:child_process";
+import { homedir } from "node:os";
 import { promisify } from "node:util";
 
 import { apiKeyFrom, sendJson } from "../http.js";
+import { resolveOpenCodePath } from "../opencode-path.js";
 import { FALLBACK_MODEL, type RouteContext } from "../studio-types.js";
 
 const execFileAsync = promisify(execFile);
 
 async function listOpenCodeModels(): Promise<Array<{ id: string; name: string; contextLength: number | null }>> {
-  const command = process.env.OPENCODE_PATH?.trim() || "opencode";
+  const command = resolveOpenCodePath(process.env, homedir(), process.platform) ?? process.env.OPENCODE_PATH?.trim() ?? "opencode";
   const { stdout } = await execFileAsync(command, ["models"], {
     timeout: 15000,
     windowsHide: true,
