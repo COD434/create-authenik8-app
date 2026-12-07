@@ -587,7 +587,10 @@ void refreshOpenCodeStatus();
 
 (() => {
   const el = document.getElementById('use-opencode');
-  if (!(el instanceof HTMLInputElement)) return;
+  if (!(el instanceof HTMLInputElement)) {
+    window.__opencodeToggleReady = Promise.resolve();
+    return;
+  }
   const key = 'authenik8.useOpenCode';
   let saved = null;
   try { saved = localStorage.getItem(key); } catch {}
@@ -599,16 +602,23 @@ void refreshOpenCodeStatus();
     if (typeof loadModels === 'function') void loadModels();
   };
   el.addEventListener('change', () => { apply(el.checked, true); });
-  if (saved !== '0' && saved !== '1') {
+
+  if (saved === '0' || saved === '1') {
+    window.__opencodeToggleReady = Promise.resolve();
+  } else {
     // No saved choice: default to OpenCode only when it is connected.
-    void (async () => {
+    window.__opencodeToggleReady = (async () => {
       try {
         const res = await fetch('/api/opencode/status', { cache: 'no-store' });
         const body = await res.json().catch(() => ({}));
         const connected = res.ok && body && body.connected === true;
-        if (localStorage.getItem(key) == null) apply(connected, false);
+        if (localStorage.getItem(key) == null) {
+          el.checked = connected;
+        }
       } catch {
-        if (localStorage.getItem(key) == null) apply(false, false);
+        if (localStorage.getItem(key) == null) {
+          el.checked = false;
+        }
       }
     })();
   }

@@ -406,6 +406,9 @@ function updateToolsVisibility() {
 }
 
 async function loadModels() {
+  if (window.__opencodeToggleReady) {
+    try { await window.__opencodeToggleReady; } catch {}
+  }
   const key = apiKey();
   const useOpenCode = document.getElementById('use-opencode')?.checked === true;
   const source = useOpenCode ? "opencode" : "openrouter";
