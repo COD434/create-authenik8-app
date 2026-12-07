@@ -160,25 +160,46 @@ function waitForChatIdle(timeoutMs = 4000) {
 
 async function startNewSession() {
   closeMobileSidebar(false);
+  if (typeof agentRunning !== "undefined" && agentRunning) {
+    notify("Wait for the agent to finish before starting a new session.", "error");
+    return;
+  }
+  if (typeof templateBusy !== "undefined" && templateBusy) {
+    notify("Wait for the project to finish generating before starting a new session.", "error");
+    return;
+  }
   historyEpoch++; // a restore already in flight must not repaint this state
   if (chatRunning) abortChat();
   await waitForChatIdle();
-  // An empty conversation is already the new-chat state; creating a file for
-  // every extra click would fill the sidebar with identical empty sessions.
   const hasActivity = typeof executionStore !== "undefined" && executionStore.list().length > 0;
-  if (hasActivity) {
-    const created = await fetch("/api/sessions", { method: "POST" }).catch(() => null);
-    if (created === null || !created.ok) {
-      notify("Could not start a new session.", "error");
-      return;
-    }
-    const body = await created.json().catch(() => null);
-    if (body && typeof body.id === "string") activeSessionId = body.id;
+  const onDefault = activeSessionId === "default";
+  // A fresh default session with no activity is already clean.
+  if (!hasActivity && onDefault) {
+    clearDraft();
+    promptEl.value = "";
+    promptEl.style.height = "auto";
+    showWelcome();
+    hidePreview();
+    runOverlay.hidden = true;
+    setActiveNav("run-btn", false);
+    if (typeof window.refreshSessionList === "function") void window.refreshSessionList();
+    return;
   }
+  const created = await fetch("/api/sessions", { method: "POST" }).catch(() => null);
+  if (created === null || !created.ok) {
+    notify("Could not start a new session.", "error");
+    return;
+  }
+  const body = await created.json().catch(() => null);
+  if (body && typeof body.id === "string") activeSessionId = body.id;
+  else activeSessionId = "default";
   clearDraft();
   promptEl.value = "";
   promptEl.style.height = "auto";
   if (typeof executionStore !== "undefined") executionStore.reset();
+  hidePreview();
+  runOverlay.hidden = true;
+  setActiveNav("run-btn", false);
   showWelcome(); // the greeting IS the new-chat state
   if (typeof window.refreshSessionList === "function") void window.refreshSessionList();
 }

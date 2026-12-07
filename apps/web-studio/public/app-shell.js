@@ -314,8 +314,8 @@ if (quitStudioBtn !== null) {
   setTab("preview");
 
   function inspectorModelMode() {
-    const model = typeof getActiveModelId === "function" ? getActiveModelId() : (document.getElementById("model-select")?.value || "");
-    const mode = document.getElementById("chat-mode")?.value || "";
+    const model = document.getElementById("model")?.value || "";
+    const mode = typeof chatMode === "string" ? chatMode : "";
     return { model, mode };
   }
 
@@ -449,7 +449,7 @@ if (quitStudioBtn !== null) {
   const statusEl = document.getElementById("session-status");
   if (!modelEl || !turnsEl || !actsEl || !statusEl) return;
   function refresh() {
-    const model = typeof getActiveModelId === "function" ? getActiveModelId() : (document.getElementById("model-select")?.value || "");
+    const model = document.getElementById("model")?.value || "";
     const short = model ? model.split("/").pop() || model : "-";
     modelEl.textContent = short;
     modelEl.title = model || "";
@@ -464,7 +464,7 @@ if (quitStudioBtn !== null) {
     statusEl.dataset.tone = running ? "live" : "ok";
   }
   if (typeof executionStore !== "undefined") executionStore.subscribe(refresh);
-  document.getElementById("model-select")?.addEventListener("change", refresh);
+  document.getElementById("model")?.addEventListener("change", refresh);
   window.addEventListener("studio:chat-state", refresh);
   setInterval(refresh, 2000);
   refresh();
@@ -586,6 +586,10 @@ if (quitStudioBtn !== null) {
     if (typeof executionStore !== "undefined") executionStore.reset();
     messagesEl.replaceChildren();
     if (typeof renderPlan === "function") renderPlan(null);
+    if (typeof hidePreview === "function") hidePreview();
+    const runOverlay = document.getElementById("run-overlay");
+    if (runOverlay) runOverlay.hidden = true;
+    if (typeof setActiveNav === "function") setActiveNav("run-btn", false);
     showWelcome();
     await restoreHistory();
     closeMobileSidebar(false);

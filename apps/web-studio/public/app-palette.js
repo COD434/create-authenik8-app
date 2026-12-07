@@ -39,9 +39,9 @@ function paletteAgentEntry() {
   return {
     id: "agent",
     title: "Build with agent",
-    detail: "Hand a full project brief to OpenCode",
+    detail: "Give one brief and let the agent build the whole app on its own",
     icon: PALETTE_ICONS.agent,
-    keywords: "opencode automate brief",
+    keywords: "opencode automate brief hands-off",
     run: () => openAgent(document.getElementById("agent-btn")),
   };
 }

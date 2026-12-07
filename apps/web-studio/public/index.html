@@ -58,9 +58,12 @@
             <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.2 6.4 8 2.2l5.8 4.2M3.6 13.8V8.2l4.4 3.2 4.4-3.2v5.6"/></svg>
             <span class="nav-label">New from template</span>
           </button>
-          <button id="agent-btn" class="nav-item" type="button" title="Build with agent">
+          <button id="agent-btn" class="nav-item" type="button" title="Give the agent one brief and let it build on its own">
             <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.2 1.6 4.6 9h2.9l-1 5.4L13 7.2H9.6l1.6-5.6Z"/></svg>
-            <span class="nav-label">Build with agent</span>
+            <span class="nav-label-stack">
+              <span class="nav-label">Build with agent</span>
+              <span class="nav-label-note">Give one brief, let it build on its own</span>
+            </span>
           </button>
           <button id="ai-integration-btn" class="nav-item" type="button" title="Plan an AI capability for this app">
             <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8v2.1M8 12.1v2.1M1.8 8h2.1m8.2 0h2.1M3.6 3.6l1.5 1.5m5.8 5.8 1.5 1.5m0-8.8-1.5 1.5m-5.8 5.8-1.5 1.5"/><circle cx="8" cy="8" r="3.1"/></svg>
@@ -394,8 +397,8 @@
             <svg class="icon" viewBox="0 0 16 16"><path d="M9.2 1.6 4.6 9h2.9l-1 5.4L13 7.2H9.6l1.6-5.6Z"/></svg>
           </span>
           <div>
-            <h2>Build an app for you</h2>
-            <p id="agent-runtime-status">Tell it what you want. It will make the files.</p>
+            <h2>Build with agent</h2>
+            <p id="agent-runtime-status">Give one brief and let the agent build the app on its own.</p>
           </div>
         </div>
         <button id="agent-close" class="icon-btn modal-close" type="button" title="Close" aria-label="Close">
@@ -404,12 +407,13 @@
       </header>
 
       <div id="agent-form" class="modal-body">
+        <p class="run-note">Use this for a hands-off build. Describe the whole app once and the agent will work on its own. If you want to build step by step, use the chat instead.</p>
         <label class="field" for="agent-brief">
           <span class="field-label">What should it build?</span>
           <textarea id="agent-brief" rows="5" placeholder="Example: a booking app for a barbershop. Customers can sign up, pick a time, and see their bookings."></textarea>
         </label>
         <p class="warning">Only use this on projects you trust. The builder can run commands and read files on this computer while it works.</p>
-        <p class="run-note">No key needed if OpenCode is already signed in on this computer. If you add an OpenRouter key in Connect, Studio will use it.</p>
+        <p class="run-note">No OpenRouter key needed when OpenCode is connected on this computer. Turn OpenCode off in the composer if you want to use an OpenRouter key instead.</p>
         <div class="modal-actions">
           <button id="agent-run" class="btn-primary" type="button">Start building</button>
         </div>
