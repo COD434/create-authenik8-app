@@ -191,13 +191,14 @@ agentRunBtn.addEventListener("click", async () => {
     // A key is optional: without one the run uses OpenCode's own stored
     // provider logins, and the OpenRouter catalog's model ids no longer
     // apply, so the model is left out and OpenCode picks its default.
+    const useOpenCode = document.getElementById('use-opencode')?.checked !== false;
     const model = modelSelect.value?.trim() || undefined;
     const headers = { "content-type": "application/json" };
-    if (key) headers["X-OpenRouter-Key"] = key;
+    if (!useOpenCode && key) headers["X-OpenRouter-Key"] = key;
     const res = await fetch("/api/agent", {
       method: "POST",
       headers,
-      body: JSON.stringify({ prompt: brief, ...(key && model ? { model } : {}) }),
+      body: JSON.stringify({ prompt: brief, ...(!useOpenCode && key && model ? { model } : {}) }),
     });
     if (!res.ok) {
       const body = await res.json().catch(() => ({ error: res.statusText }));

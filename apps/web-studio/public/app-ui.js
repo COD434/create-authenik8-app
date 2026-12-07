@@ -628,3 +628,11 @@ async function refreshOpenCodeStatus() {
 document.getElementById('opencode-refresh')?.addEventListener('click', () => { void refreshOpenCodeStatus(); });
 document.getElementById('agent-btn')?.addEventListener('click', () => { void refreshOpenCodeStatus(); });
 void refreshOpenCodeStatus();
+
+(() => {
+  const el = document.getElementById('use-opencode');
+  if (!(el instanceof HTMLInputElement)) return;
+  const key = 'authenik8.useOpenCode';
+  try { const saved = localStorage.getItem(key); if (saved === '0') el.checked = false; if (saved === '1') el.checked = true; } catch {}
+  el.addEventListener('change', () => { try { localStorage.setItem(key, el.checked ? '1' : '0'); } catch {} });
+})();
