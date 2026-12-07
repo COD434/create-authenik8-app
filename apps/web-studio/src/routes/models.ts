@@ -40,8 +40,12 @@ export async function handleModelRoutes(ctx: RouteContext): Promise<boolean> {
       const models = await listOpenCodeModels();
       sendJson(res, 200, { models, source: "opencode" });
     } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not list OpenCode models";
+      const friendly = /ENOENT|not found/i.test(message)
+        ? "OpenCode was not found on this machine. Install OpenCode or set OPENCODE_PATH."
+        : message;
       sendJson(res, 502, {
-        error: error instanceof Error ? error.message : "Could not list OpenCode models",
+        error: friendly,
         source: "opencode",
       });
     }
