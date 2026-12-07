@@ -658,10 +658,10 @@ async function runOpenCodeChat(opts: {
   const command = resolveOpenCodePath(process.env, homedir(), process.platform) ?? process.env.OPENCODE_PATH?.trim() ?? "opencode";
   const preamble = MODE_PREAMBLES[opts.mode];
   const prompt = `${preamble}\n\nUser request:\n${opts.message}`;
-  const model = opts.model?.trim();
-  const args = model && !model.startsWith("openrouter/")
-    ? ["run", "--model", model, prompt]
-    : ["run", prompt];
+  const modelArg = opts.model?.trim();
+  const args = ["run", "--format", "json"];
+  if (modelArg && !modelArg.startsWith("openrouter/")) args.push("--model", modelArg);
+  args.push("--", prompt);
 
   await new Promise<void>((resolve) => {
     const child = spawn(command, args, {
@@ -674,6 +674,7 @@ async function runOpenCodeChat(opts: {
     let finished = false;
     let text = "";
     let errText = "";
+    let lineBuf = "";
     const finish = (error?: string) => {
       if (finished) return;
       finished = true;
@@ -692,11 +693,56 @@ async function runOpenCodeChat(opts: {
     if (opts.signal.aborted) onAbort();
     else opts.signal.addEventListener("abort", onAbort, { once: true });
 
+    const handleEvent = (event: any) => {
+      if (!event || typeof event !== "object") return;
+      if (event.type === "text" && typeof event.part?.text === "string") {
+        const delta = event.part.text;
+        if (delta.length > 0) {
+          text += delta;
+          opts.studio.emitLegacy({ delta });
+        }
+        return;
+      }
+      if (event.type === "tool_use") {
+        const part = event.part ?? {};
+        const id = String(part.callID ?? part.id ?? `tool_${Date.now()}`);
+        const name = String(part.tool ?? part.name ?? "tool");
+        const argsObj = part.state?.input ?? part.input ?? {};
+        opts.studio.emitLegacy({ tool: { phase: "start", id, name, arguments: JSON.stringify(argsObj) } });
+        return;
+      }
+      if (event.type === "tool_result") {
+        const part = event.part ?? {};
+        const id = String(part.callID ?? part.id ?? `tool_${Date.now()}`);
+        const name = String(part.tool ?? part.name ?? "tool");
+        const output = typeof part.state?.output === "string" ? part.state.output : (typeof part.output === "string" ? part.output : "");
+        const ok = part.state?.status !== "error" && part.isError !== true;
+        opts.studio.emitLegacy({ tool: { phase: "end", id, name, ok, summary: output.split(/\r?\n/)[0]?.slice(0, 200) ?? "" } });
+        return;
+      }
+      if (event.type === "retry" && typeof event.error?.message === "string") {
+        opts.studio.emitLegacy({ note: `OpenCode: ${event.error.message}` });
+      }
+    };
+
+    const handleLine = (line: string) => {
+      const trimmed = line.trim();
+      if (!trimmed) return;
+      try {
+        handleEvent(JSON.parse(trimmed));
+      } catch {
+        // Not JSON; ignore.
+      }
+    };
+
     child.stdout.on("data", (chunk: Buffer) => {
-      const delta = chunk.toString("utf8");
-      if (!delta) return;
-      text += delta;
-      opts.studio.emitLegacy({ delta });
+      lineBuf += chunk.toString("utf8");
+      let idx;
+      while ((idx = lineBuf.indexOf("\n")) !== -1) {
+        const line = lineBuf.slice(0, idx);
+        lineBuf = lineBuf.slice(idx + 1);
+        handleLine(line);
+      }
     });
     child.stderr.on("data", (chunk: Buffer) => {
       errText += chunk.toString("utf8");
@@ -711,6 +757,7 @@ async function runOpenCodeChat(opts: {
     child.on("close", (code) => {
       opts.signal.removeEventListener("abort", onAbort);
       void (async () => {
+        if (lineBuf.trim()) handleLine(lineBuf);
         if (text.trim().length > 0) {
           await opts.log.append({ role: "assistant", content: text });
         }
