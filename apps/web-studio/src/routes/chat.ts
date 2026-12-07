@@ -501,7 +501,12 @@ async function readChatRequest(
   }
   const key = apiKeyFrom(req);
   if (key === null) {
-    sendJson(res, 401, { error: "Missing X-OpenRouter-Key header" });
+    const useOpenCode = req.headers["x-use-opencode"] === "1";
+    sendJson(res, 401, {
+      error: useOpenCode
+        ? "Chat messages still need an OpenRouter key. To build with OpenCode without a key, use Build with agent. Or turn OpenCode off and add an OpenRouter key for chat."
+        : "Missing X-OpenRouter-Key header",
+    });
     return null;
   }
   const body = await readBody(req);
@@ -532,7 +537,12 @@ async function readRegenerateRequest(
   }
   const key = apiKeyFrom(req);
   if (key === null) {
-    sendJson(res, 401, { error: "Missing X-OpenRouter-Key header" });
+    const useOpenCode = req.headers["x-use-opencode"] === "1";
+    sendJson(res, 401, {
+      error: useOpenCode
+        ? "Chat messages still need an OpenRouter key. To build with OpenCode without a key, use Build with agent. Or turn OpenCode off and add an OpenRouter key for chat."
+        : "Missing X-OpenRouter-Key header",
+    });
     return null;
   }
   const body = await readBody(req);

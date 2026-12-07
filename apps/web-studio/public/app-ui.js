@@ -590,5 +590,5 @@ void refreshOpenCodeStatus();
   if (!(el instanceof HTMLInputElement)) return;
   const key = 'authenik8.useOpenCode';
   try { const saved = localStorage.getItem(key); if (saved === '0') el.checked = false; if (saved === '1') el.checked = true; } catch {}
-  el.addEventListener('change', () => { try { localStorage.setItem(key, el.checked ? '1' : '0'); } catch {} });
+  el.addEventListener('change', () => { try { localStorage.setItem(key, el.checked ? '1' : '0'); } catch {} if (typeof loadModels === 'function') void loadModels(); });
 })();

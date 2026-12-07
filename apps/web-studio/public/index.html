@@ -257,7 +257,7 @@
                     <button type="button" class="mode-btn" data-mode="debug" aria-pressed="false" title="Diagnose and fix">Debug</button>
                   </div>
                   <span id="model-note" class="model-note">Free models</span>
-                  <label class="opencode-toggle" for="use-opencode" title="Use OpenCode on this computer for agent builds">
+                  <label class="opencode-toggle" for="use-opencode" title="Use OpenCode on this computer for Build with agent">
                     <input id="use-opencode" type="checkbox" checked />
                     <span class="opencode-toggle-ui" aria-hidden="true"></span>
                     <span class="opencode-toggle-label">OpenCode</span>
@@ -284,7 +284,7 @@
                   </div>
 
                   <p id="opencode-status" class="key-status" role="status">Checking OpenCode...</p>
-                  <p class="field-note">When this is on, the agent uses OpenCode on this computer. To connect OpenCode, run <code>opencode auth login</code> in a terminal, then click Check.</p>
+                  <p class="field-note">OpenCode can build apps without an OpenRouter key. Use the OpenCode switch in the composer, then use <strong>Build with agent</strong>. Chat messages still need an OpenRouter key for now. To connect OpenCode, run <code>opencode auth login</code> in a terminal, then click Check.</p>
                 </div>
                 <div class="connection-block">
                   <label class="field" for="key">

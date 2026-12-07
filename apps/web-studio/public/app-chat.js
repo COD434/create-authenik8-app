@@ -407,29 +407,38 @@ function updateToolsVisibility() {
 
 async function loadModels() {
   const key = apiKey();
+  const useOpenCode = document.getElementById('use-opencode')?.checked === true;
   modelSelect.disabled = true;
   syncChatControls();
   try {
-    // Zero-key browsing: the catalog is public data. A key only upgrades the
-    // request to the entitlement-aware path.
-    const headers = key.length > 0 ? { "X-OpenRouter-Key": key } : {};
-    const res = await fetch("/api/models", { headers });
-    if (!res.ok) throw new Error((await res.json()).error ?? "model discovery failed");
+    let res;
+    if (useOpenCode) {
+      res = await fetch("/api/models?source=opencode");
+    } else {
+      // Zero-key browsing: the catalog is public data. A key only upgrades the
+      // request to the entitlement-aware path.
+      const headers = key.length > 0 ? { "X-OpenRouter-Key": key } : {};
+      res = await fetch("/api/models", { headers });
+    }
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "model discovery failed");
     const body = await res.json();
     modelSelect.innerHTML = "";
     for (const model of body.models) {
       const option = document.createElement("option");
       option.value = model.id;
-      option.textContent = `${model.name} (${Math.round((model.contextLength ?? 0) / 1000)}k)`;
+      const ctx = Number(model.contextLength ?? 0);
+      option.textContent = ctx > 0 ? `${model.name} (${Math.round(ctx / 1000)}k)` : (model.name || model.id);
       option.dataset.context = String(model.contextLength ?? 0);
-      option.dataset.name = model.name;
+      option.dataset.name = model.name || model.id;
       modelSelect.appendChild(option);
     }
     if (body.models.length === 0) {
-      modelSelect.innerHTML = "<option>no free tool-capable models found</option>";
+      modelSelect.innerHTML = useOpenCode
+        ? "<option>No OpenCode models found</option>"
+        : "<option>no free tool-capable models found</option>";
     } else {
       modelSelect.disabled = false;
-      if (body.models.some((model) => model.id === "openrouter/free")) {
+      if (!useOpenCode && body.models.some((model) => model.id === "openrouter/free")) {
         modelSelect.value = "openrouter/free";
       }
       syncModelInfo();
@@ -447,13 +456,18 @@ function syncModelInfo() {
   if (note === null) return;
   const option = modelSelect.selectedOptions[0];
   if (option === undefined || modelSelect.disabled) {
-    note.textContent = "Free models";
+    note.textContent = "Models";
     return;
   }
+  const useOpenCode = document.getElementById('use-opencode')?.checked === true;
   const context = Number(option.dataset.context ?? "0");
+  if (useOpenCode) {
+    note.textContent = context > 0 ? `OpenCode model • ${Math.round(context / 1000)}k context` : "OpenCode model";
+    return;
+  }
   note.textContent = context > 0
-    ? `Free · ${Math.round(context / 1000)}k context`
-    : "Free · tool capable";
+    ? `Free • ${Math.round(context / 1000)}k context`
+    : "Free • tool capable";
 }
 
 keyInput.addEventListener("input", syncKeyState);

@@ -491,13 +491,16 @@ function finalizeChatRun(ctx, error) {
   else if (!ctx.finished && ctx.outcome === "ok") addMessage("system", "Response ended before completion. You can regenerate to try again.");
 }
 
-async function executeChatRequest({ endpoint, body, key, model }) {
+async function executeChatRequest({ endpoint, body, key, model, useOpenCode }) {
   chatRunning = true; chatController = new AbortController(); syncChatControls(); setWorkspaceStatus("Generating", "live");
   closeComposerOptions(); historyEpoch++;
   const ctx = createChatRunCtx({ endpoint, body, key, model });
   announceStatus("Response started");
   try {
-    const res = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json", "X-OpenRouter-Key": key }, body: JSON.stringify(body), signal: chatController.signal });
+    const headers = { "content-type": "application/json" };
+    if (key) headers["X-OpenRouter-Key"] = key;
+    if (useOpenCode) headers["X-Use-OpenCode"] = "1";
+    const res = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify(body), signal: chatController.signal });
     if (!res.ok) { const resBody = await res.json().catch(() => ({ error: res.statusText })); throw new Error(resBody.error ?? "HTTP " + res.status); }
     await readChatSseStream(res, ctx);
     finalizeChatRun(ctx, null);
@@ -521,8 +524,9 @@ composer.addEventListener("submit", async (event) => {
   const prompt = promptEl.value.trim();
   const model = modelSelect.value;
   const key = apiKey();
+  const useOpenCode = document.getElementById('use-opencode')?.checked === true;
   if (prompt.length === 0 || modelSelect.disabled) return;
-  if (key.length === 0) {
+  if (key.length === 0 && !useOpenCode) {
     askForKey();
     return;
   }
@@ -541,9 +545,10 @@ composer.addEventListener("submit", async (event) => {
   clearDraft();
   await executeChatRequest({
     endpoint: "/api/chat",
-    body: { model, message: prompt, mode: chatMode },
+    body: { model, message: prompt, mode: chatMode, ...(useOpenCode ? { provider: "opencode" } : {}) },
     key,
     model,
+    useOpenCode,
   });
 });
 
@@ -551,17 +556,19 @@ window.regenerateLastResponse = async function regenerateLastResponse() {
   if (chatRunning) return;
   const model = modelSelect.value;
   const key = apiKey();
+  const useOpenCode = document.getElementById('use-opencode')?.checked === true;
   if (modelSelect.disabled) return;
-  if (key.length === 0) {
+  if (key.length === 0 && !useOpenCode) {
     askForKey();
     return;
   }
   removeLastAssistantTurnFromUI();
   await executeChatRequest({
     endpoint: "/api/chat/regenerate",
-    body: { model, mode: chatMode },
+    body: { model, mode: chatMode, ...(useOpenCode ? { provider: "opencode" } : {}) },
     key,
     model,
+    useOpenCode,
   });
 };
 
