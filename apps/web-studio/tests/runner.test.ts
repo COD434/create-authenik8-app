@@ -112,9 +112,9 @@ describe("createRunner", () => {
     runner.stop();
     // Stopping waits on a real child process; under suite load it can
     // exceed vitest's default 1s waitFor window.
-    await vi.waitFor(() => expect(runner.isRunning()).toBe(false), { timeout: 5000 });
+    await vi.waitFor(() => expect(runner.isRunning()).toBe(false), { timeout: 10000 });
     expect(events.some((event) => event.phase === "exited")).toBe(true);
-  });
+  }, 20000);
 
   it("reports a missing npm CLI as a structured failure", async () => {
     const { events, runner, start } = harness();

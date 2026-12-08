@@ -587,7 +587,9 @@ void refreshOpenCodeStatus();
 
 (() => {
   const el = document.getElementById('use-opencode');
-  if (!(el instanceof HTMLInputElement)) {
+  // Duck-typed check: some test harnesses run these scripts in a vm context
+  // that does not expose the HTMLInputElement constructor.
+  if (!el || el.tagName !== 'INPUT' || el.type !== 'checkbox') {
     window.__opencodeToggleReady = Promise.resolve();
     return;
   }
