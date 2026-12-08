@@ -5,7 +5,8 @@
 // Defaults to http://127.0.0.1:4871. Requires playwright installed somewhere
 // reachable (run from a directory with playwright, or set PLAYWRIGHT_PATH).
 //
-// Checks: page loads with no console/page errors, OpenCode toggle settles to
+// Checks: page loads with no console/page errors, update banner stays hidden
+// on a dev server, OpenCode toggle settles to
 // the right state, model list follows the toggle, New session works, Build
 // with agent opens/closes, Export link points at /api/export.
 
@@ -37,6 +38,10 @@ try {
   await page.goto(`${baseUrl}/studio`, { waitUntil: "networkidle", timeout: 30000 });
   await page.waitForTimeout(2000);
   check("page loads", true);
+
+  // Installed builds only (ADR-0011): a dev server must show no banner.
+  const bannerHidden = await page.locator("#update-banner").isHidden();
+  check("update banner hidden in dev", bannerHidden);
 
   const initial = await page.locator("#use-opencode").isChecked();
   const initialModels = await page.locator("#model option").count();

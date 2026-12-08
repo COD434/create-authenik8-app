@@ -33,6 +33,8 @@ import { handleAgentRoute } from "./routes/agent.js";
 import { handleChatRoute } from "./routes/chat.js";
 import { handleIntelligenceRoutes } from "./routes/intelligence.js";
 import { handleOpenCodeRoute } from "./routes/opencode.js";
+import { handleUpdateRoutes, spawnUpdateHelperDetached } from "./routes/update.js";
+import { shutdownStudio } from "./shutdown.js";
 
 export type { WebStudioDeps } from "./studio-types.js";
 /**
@@ -172,7 +174,7 @@ async function dispatchRoute(ctx: RouteContext): Promise<boolean> {
   const handlers = [
     serveStaticFile, handleCodeRabbitRoutes, handleModelRoutes, handleHistoryRoutes, handleGithubRoutes,
     handleDeployRoutes, handleSubagentRoutes, handleProjectRoutes, handleRunRoutes, handleTemplateRoute,
-    handleAgentRoute, handleChatRoute, handleIntelligenceRoutes, handleOpenCodeRoute,
+    handleAgentRoute, handleChatRoute, handleIntelligenceRoutes, handleOpenCodeRoute, handleUpdateRoutes,
   ];
   for (const handler of handlers) {
     if (await handler(ctx)) return true;
@@ -184,17 +186,7 @@ function handleQuit(ctx: RouteContext): boolean {
   if (ctx.url.pathname !== "/api/studio/quit") return false;
   if (ctx.req.method !== "POST") { sendJson(ctx.res, 405, { error: "Method not allowed" }); return true; }
   sendJson(ctx.res, 200, { ok: true });
-  const socket = ctx.req.socket as import("node:net").Socket & { // canon-ignore A8-TS-06: single boundary cast for Node socket server; no double cast
-    server?: Server & { closeAllConnections?: () => void; closeIdleConnections?: () => void };
-  };
-  const srv = socket.server;
-  setTimeout(() => {
-    ctx.runner.stop();
-    srv?.closeAllConnections?.();
-    srv?.closeIdleConnections?.();
-    srv?.close(() => { if (!process.env.VITEST) process.exit(0); });
-    setTimeout(() => { if (!process.env.VITEST) process.exit(0); }, 1500).unref();
-  }, 100);
+  shutdownStudio(ctx);
   return true;
 }
 
@@ -289,6 +281,11 @@ export function startStudio(options: StudioStartOptions = {}): Server {
     cliPath: resolveOpenCodePath(process.env, homedir(), process.platform) ?? "opencode",
   });
 
+  // Auto-update exists only in installed Windows builds (ADR-0011): the
+  // launcher exports the manifest path, and without it every update route
+  // stays closed. Dev and npm runs never set it.
+  const updateManifestPath = process.env.AUTHENIK8_UPDATE_MANIFEST?.trim() || undefined;
+
   const server = createWebStudioServer({
     gatewayFor,
     publicModels: () => listPublicModels(),
@@ -297,6 +294,9 @@ export function startStudio(options: StudioStartOptions = {}): Server {
     maxToolRounds,
     agentRuntime,
     createRunner,
+    ...(updateManifestPath !== undefined
+      ? { updateManifestPath, spawnUpdateHelper: spawnUpdateHelperDetached }
+      : {}),
   });
 
   const preferred = options.port ?? Number(process.env.PORT ?? 4870);

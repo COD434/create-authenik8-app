@@ -3333,6 +3333,28 @@ input[type="checkbox"] { accent-color: var(--accent); }
   background: var(--accent);
 }
 
+/* ---------- update banner (installed builds, ADR-0011) ---------- */
+
+.update-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: 9px var(--space-4);
+  border-bottom: 1px solid color-mix(in srgb, var(--warning) 35%, var(--border));
+  background: color-mix(in srgb, var(--warning) 12%, var(--surface));
+  color: var(--text-1);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.update-banner-text { min-width: 0; }
+.update-banner-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.update-banner-btn { height: 28px; padding: 0 12px; }
+@media (max-width: 720px) {
+  .update-banner { flex-direction: column; align-items: flex-start; }
+}
+
 /* ---------- toasts ---------- */
 
 .toast-region {
@@ -4108,16 +4130,48 @@ input[type="checkbox"] { accent-color: var(--accent); }
   flex-direction: column;
   gap: 2px;
 }
+.session-item-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
 .session-item {
   min-height: 32px;
   padding-top: 6px;
   padding-bottom: 6px;
+}
+.session-item-main {
+  flex: 1;
+  min-width: 0;
 }
 .session-item-meta {
   color: var(--text-3);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.session-item-delete {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-btn);
+  background: transparent;
+  color: var(--text-3);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.session-item-delete:hover,
+.session-item-delete:focus-visible {
+  border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
+  background: var(--danger-soft);
+  color: var(--danger);
+  outline: none;
 }
 .session-empty {
   margin: 2px 0;

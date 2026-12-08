@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -147,5 +147,117 @@ describe("session switcher", () => {
     const back = await (await fetch(`${base}/preview/`)).text();
     expect(back).toContain("default-preview");
     expect(back).not.toContain("session-two");
+  });
+});
+
+
+describe("session deletion", () => {
+  async function createSession(): Promise<string> {
+    const res = await fetch(`${base}/api/sessions`, { method: "POST" });
+    expect(res.status).toBe(201);
+    const body = await res.json() as { id: string };
+    return body.id;
+  }
+
+  async function remove(id: string): Promise<Response> {
+    return fetch(`${base}/api/sessions/delete`, {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ id }),
+    });
+  }
+
+  it("deletes a non-active session and removes its workspace", async () => {
+    expect((await activate(DEFAULT_SESSION_ID)).status).toBe(200);
+    const id = await createSession();
+    const workspace = sessionWorkspaceRoot(sandbox, id);
+    await mkdir(workspace, { recursive: true });
+    await writeFile(path.join(workspace, "index.html"), "<h1>gone</h1>", "utf8");
+
+    // Switch back so the target is not active.
+    expect((await activate(DEFAULT_SESSION_ID)).status).toBe(200);
+    const res = await remove(id);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, id, activeId: DEFAULT_SESSION_ID });
+
+    const listed = await index();
+    expect(listed.sessions.some((entry) => entry.id === id)).toBe(false);
+    await expect(stat(workspace)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("deletes the active session and falls back to default", async () => {
+    expect((await activate(DEFAULT_SESSION_ID)).status).toBe(200);
+    const id = await createSession();
+    expect((await activate(id)).status).toBe(200);
+
+    const workspace = sessionWorkspaceRoot(sandbox, id);
+    await mkdir(workspace, { recursive: true });
+    await writeFile(path.join(workspace, "index.html"), "<h1>active</h1>", "utf8");
+    const preview = await (await fetch(`${base}/preview/`)).text();
+    expect(preview).toContain("active");
+
+    const res = await remove(id);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, id, activeId: DEFAULT_SESSION_ID });
+
+    const listed = await index();
+    expect(listed.activeId).toBe(DEFAULT_SESSION_ID);
+    expect(listed.sessions.some((entry) => entry.id === id)).toBe(false);
+
+    // Active session switched to default; deleted workspace is gone.
+    const defaultPreview = await fetch(`${base}/preview/`);
+    // default preview may be 200 or 404 depending on sandbox state; it must not be the deleted session
+    const body = defaultPreview.status === 200 ? await defaultPreview.text() : "";
+    expect(body).not.toContain("active");
+    await expect(stat(workspace)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("rejects unknown and traversal ids", async () => {
+    expect((await activate(DEFAULT_SESSION_ID)).status).toBe(200);
+
+    const traversal = await remove("../../package");
+    expect(traversal.status).toBe(400);
+
+    const unknown = await remove("s-00000000-0000-4000-8000-000000000000");
+    expect(unknown.status).toBe(404);
+
+    const after = await index();
+    expect(after.activeId).toBe(DEFAULT_SESSION_ID);
+  });
+
+  it("refuses to delete while an agent run is in flight", async () => {
+    expect((await activate(DEFAULT_SESSION_ID)).status).toBe(200);
+    const id = await createSession();
+    expect((await activate(DEFAULT_SESSION_ID)).status).toBe(200);
+
+    const run = fetch(`${base}/api/agent`, {
+      method: "POST",
+      headers: { ...JSON_HEADERS, "X-OpenRouter-Key": KEY },
+      body: JSON.stringify({ prompt: "build it" }),
+    }).then((res) => res.text());
+    await waitFor(() => agentCalls.length > 0);
+
+    const res = await remove(id);
+    expect(res.status).toBe(409);
+
+    resolveRun(agentSuccess);
+    await run;
+  });
+
+  it("deletes the default session log but keeps default listed", async () => {
+    expect((await activate(DEFAULT_SESSION_ID)).status).toBe(200);
+    const log = new SessionLog(path.join(sandbox, ".authenik8", "session.jsonl"));
+    await log.reset();
+    await log.append({ role: "user", content: "default content" });
+    expect((await activate(DEFAULT_SESSION_ID)).status).toBe(200);
+
+    const res = await remove(DEFAULT_SESSION_ID);
+    expect(res.status).toBe(200);
+
+    const listed = await index();
+    expect(listed.activeId).toBe(DEFAULT_SESSION_ID);
+    expect(listed.sessions.some((entry) => entry.id === DEFAULT_SESSION_ID)).toBe(true);
+    const entry = listed.sessions.find((s) => s.id === DEFAULT_SESSION_ID);
+    expect(entry?.turns).toBe(0);
   });
 });

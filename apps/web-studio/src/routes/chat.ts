@@ -1,4 +1,6 @@
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 
 import { assembleToolCalls, type ModelsGateway, type ToolCallDelta } from "@authenik8/models";
@@ -656,6 +658,9 @@ async function runOpenCodeChat(opts: {
   log: SessionLog;
 }): Promise<void> {
   const command = resolveOpenCodePath(process.env, homedir(), process.platform) ?? process.env.OPENCODE_PATH?.trim() ?? "opencode";
+  // spawn() fails with ENOENT when cwd does not exist; a fresh session workspace
+  // may not have been created yet, which would look like "OpenCode not found".
+  await mkdir(opts.workspaceRoot, { recursive: true });
   const preamble = MODE_PREAMBLES[opts.mode];
   const prompt = `${preamble}\n\nUser request:\n${opts.message}`;
   const modelArg = opts.model?.trim();
@@ -757,9 +762,17 @@ async function runOpenCodeChat(opts: {
     });
     child.on("error", (error) => {
       const msg = error instanceof Error ? error.message : String(error);
-      finish(msg.includes("ENOENT")
-        ? "OpenCode was not found on this machine. Install OpenCode or set OPENCODE_PATH, then restart Studio."
-        : msg);
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "ENOENT") {
+        // spawn() reports ENOENT for a missing command or a missing cwd.
+        // The workspace dir is created above, so a missing command is the
+        // remaining case; keep the message specific.
+        finish(!existsSync(command)
+          ? "OpenCode was not found on this machine. Install OpenCode or set OPENCODE_PATH, then restart Studio."
+          : `Could not start OpenCode (${msg}).`);
+        return;
+      }
+      finish(msg);
     });
     child.on("close", (code) => {
       opts.signal.removeEventListener("abort", onAbort);

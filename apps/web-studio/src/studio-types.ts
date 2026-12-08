@@ -49,6 +49,18 @@ export type WebStudioDeps = {
    * arrive per request and are never stored.
    */
   integrationFetch?: typeof fetch;
+  /**
+   * Absolute path to the installed build's `update.json`, exported by the
+   * Windows launcher (ADR-0011). Absent in dev and npm runs: no path means
+   * every auto-update route answers that updates are unavailable.
+   */
+  updateManifestPath?: string;
+  /**
+   * Launch the staged update helper detached (production wires the real
+   * spawn in `startStudio`; tests inject a recorder). Absent means apply
+   * cannot run: deny by default rather than spawn from a bare test server.
+   */
+  spawnUpdateHelper?: (command: string, args: string[]) => void;
 };
 
 export type StudioSession = {

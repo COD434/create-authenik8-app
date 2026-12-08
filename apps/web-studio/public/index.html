@@ -162,6 +162,14 @@
     </aside>
 
     <div class="workspace">
+      <div id="update-banner" class="update-banner" role="status" hidden>
+        <span id="update-banner-text" class="update-banner-text">Update available.</span>
+        <span class="update-banner-actions">
+          <button id="update-run" class="btn-primary update-banner-btn" type="button" hidden>Update and restart</button>
+          <button id="update-retry" class="btn-secondary update-banner-btn" type="button" hidden>Try again</button>
+          <button id="update-dismiss" class="btn-secondary update-banner-btn" type="button" hidden>Later</button>
+        </span>
+      </div>
       <header class="topbar">
         <div class="topbar-left">
           <button id="sidebar-open" class="icon-btn mobile-only" type="button" title="Open navigation" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">
@@ -1086,6 +1094,7 @@
 <script src="/studio/app-intelligence-summary.js"></script>
 <script src="/studio/app-intelligence-automations.js"></script>
 <script src="/studio/app-palette.js"></script>
+<script src="/studio/app-update.js"></script>
 <script src="/studio/app-boot.js"></script>
 </body>
 </html>

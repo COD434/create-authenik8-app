@@ -1,6 +1,10 @@
-import { cp, copyFile, mkdir, rm, writeFile } from "node:fs/promises";
+import { cp, copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+// The manifest writer lives in the studio's tested core (ADR-0011) so the
+// installed update.json cannot drift from what the server parses.
+import { updateManifestJson } from "../apps/web-studio/dist/update.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const stage = path.join(root, "dist", "windows-studio");
@@ -45,6 +49,15 @@ await copyFile(path.join(launcherPackage, "bin.mjs"), path.join(app, "packages",
 await copyFile(path.join(launcherPackage, "package.json"), path.join(app, "packages", "create-authenik8-studio", "package.json"));
 await copyFile(path.join(root, "apps", "desktop", "windows", "launcher.vbs"), path.join(stage, "launcher.vbs"));
 await copyFile(path.join(root, "apps", "desktop", "windows", "stop-studio.vbs"), path.join(stage, "stop-studio.vbs"));
+await copyFile(path.join(root, "apps", "desktop", "windows", "apply-update.ps1"), path.join(stage, "apply-update.ps1"));
+
+// Installed-build marker (ADR-0011): launcher.vbs exports its path as
+// AUTHENIK8_UPDATE_MANIFEST. APP_VERSION is the release tag the workflow also
+// hands to Inno Setup, so manifest and installer always agree; a local run
+// falls back to the workspace version.
+const rawVersion = process.env.APP_VERSION
+  ?? JSON.parse(await readFile(path.join(root, "package.json"), "utf8")).version;
+await writeFile(path.join(stage, "update.json"), updateManifestJson(rawVersion), "utf8");
 await writeFile(path.join(stage, "README.txt"), [
   "Authenik8 Studio for Windows (portable)",
   "",
