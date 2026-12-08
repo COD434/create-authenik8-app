@@ -708,7 +708,14 @@ async function runOpenCodeChat(opts: {
         const id = String(part.callID ?? part.id ?? `tool_${Date.now()}`);
         const name = String(part.tool ?? part.name ?? "tool");
         const argsObj = part.state?.input ?? part.input ?? {};
+        const status = part.state?.status;
+        const output = typeof part.state?.output === "string" ? part.state.output : (typeof part.output === "string" ? part.output : "");
+        const ok = status !== "error" && part.isError !== true;
+        // OpenCode may emit a completed tool in one event.
         opts.studio.emitLegacy({ tool: { phase: "start", id, name, arguments: JSON.stringify(argsObj) } });
+        if (status === "completed" || status === "error" || output) {
+          opts.studio.emitLegacy({ tool: { phase: "end", id, name, ok, summary: output.split(/\r?\n/)[0]?.slice(0, 200) ?? "" } });
+        }
         return;
       }
       if (event.type === "tool_result") {
