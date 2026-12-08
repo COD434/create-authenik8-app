@@ -314,8 +314,8 @@ if (quitStudioBtn !== null) {
   setTab("preview");
 
   function inspectorModelMode() {
-    const model = typeof getActiveModelId === "function" ? getActiveModelId() : (document.getElementById("model-select")?.value || "");
-    const mode = document.getElementById("chat-mode")?.value || "";
+    const model = document.getElementById("model")?.value || "";
+    const mode = typeof chatMode === "string" ? chatMode : "";
     return { model, mode };
   }
 
@@ -449,7 +449,7 @@ if (quitStudioBtn !== null) {
   const statusEl = document.getElementById("session-status");
   if (!modelEl || !turnsEl || !actsEl || !statusEl) return;
   function refresh() {
-    const model = typeof getActiveModelId === "function" ? getActiveModelId() : (document.getElementById("model-select")?.value || "");
+    const model = document.getElementById("model")?.value || "";
     const short = model ? model.split("/").pop() || model : "-";
     modelEl.textContent = short;
     modelEl.title = model || "";
@@ -464,7 +464,7 @@ if (quitStudioBtn !== null) {
     statusEl.dataset.tone = running ? "live" : "ok";
   }
   if (typeof executionStore !== "undefined") executionStore.subscribe(refresh);
-  document.getElementById("model-select")?.addEventListener("change", refresh);
+  document.getElementById("model")?.addEventListener("change", refresh);
   window.addEventListener("studio:chat-state", refresh);
   setInterval(refresh, 2000);
   refresh();
@@ -494,6 +494,54 @@ if (quitStudioBtn !== null) {
     return new Date(then).toLocaleDateString(undefined, { month: "short", day: "numeric" });
   }
 
+  function buildSessionRow(session, isActive) {
+    const title = typeof session.title === "string" && session.title.trim().length > 0
+      ? session.title.trim()
+      : "New session";
+    const turns = typeof session.turns === "number" && Number.isFinite(session.turns) ? session.turns : 0;
+
+    const row = document.createElement("div");
+    row.className = "session-item-row";
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "nav-item session-item session-item-main";
+    button.dataset.sessionId = session.id;
+    button.title = `${title} (${turns} turn${turns === 1 ? "" : "s"})`;
+    if (isActive) {
+      button.classList.add("is-active-session");
+      button.setAttribute("aria-current", "true");
+    }
+
+    const icon = document.createElement("span");
+    icon.className = "icon";
+    icon.innerHTML = SESSION_ICON; // canon-ignore A8-SEC-08: static brand geometry, never user data
+    const label = document.createElement("span");
+    label.className = "nav-label";
+    label.textContent = title;
+    const meta = document.createElement("span");
+    meta.className = "session-item-meta";
+    meta.textContent = formatSessionTime(session.updatedAt);
+    button.append(icon, label, meta);
+    button.addEventListener("click", () => { if (!isActive) void activateSession(session.id); });
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "session-item-delete";
+    remove.dataset.sessionDelete = session.id;
+    remove.title = `Delete ${title}`;
+    remove.setAttribute("aria-label", `Delete ${title}`);
+    remove.textContent = "×";
+    remove.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      void deleteSession(session.id, title);
+    });
+
+    row.append(button, remove);
+    return row;
+  }
+
   function renderSessionList(body) {
     const sessions = Array.isArray(body?.sessions) ? body.sessions : [];
     const active = typeof body?.activeId === "string" ? body.activeId : activeSessionId;
@@ -501,37 +549,7 @@ if (quitStudioBtn !== null) {
     listEl.replaceChildren();
     for (const session of sessions) {
       if (typeof session?.id !== "string" || session.id.length === 0) continue;
-      const title = typeof session.title === "string" && session.title.trim().length > 0
-        ? session.title.trim()
-        : "New session";
-      const turns = typeof session.turns === "number" && Number.isFinite(session.turns) ? session.turns : 0;
-      const isActive = session.id === active;
-
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "nav-item session-item";
-      button.dataset.sessionId = session.id;
-      button.title = `${title} · ${turns} turn${turns === 1 ? "" : "s"}`;
-      if (isActive) {
-        button.classList.add("is-active-session");
-        button.setAttribute("aria-current", "true");
-      }
-
-      const icon = document.createElement("span");
-      icon.className = "icon";
-      icon.innerHTML = SESSION_ICON; // canon-ignore A8-SEC-08: static brand geometry, never user data
-      const label = document.createElement("span");
-      label.className = "nav-label";
-      label.textContent = title;
-      const meta = document.createElement("span");
-      meta.className = "session-item-meta";
-      meta.textContent = formatSessionTime(session.updatedAt);
-
-      button.append(icon, label, meta);
-      button.addEventListener("click", () => {
-        if (!isActive) void activateSession(session.id);
-      });
-      listEl.appendChild(button);
+      listEl.appendChild(buildSessionRow(session, session.id === active));
     }
     if (listEl.childElementCount === 0) {
       const empty = document.createElement("p");
@@ -539,6 +557,48 @@ if (quitStudioBtn !== null) {
       empty.textContent = "No saved sessions yet.";
       listEl.appendChild(empty);
     }
+  }
+
+  async function deleteSession(id, title) {
+    if (typeof id !== "string" || id.length === 0) return;
+    if (chatRunning) {
+      notify("Stop the current response before deleting a session.", "error");
+      return;
+    }
+    if (typeof agentRunning !== "undefined" && agentRunning) {
+      notify("Wait for the agent run to finish before deleting a session.", "error");
+      return;
+    }
+    const ok = window.confirm(`Delete "${title}"? This removes its chat and files.`);
+    if (!ok) return;
+
+    const res = await fetch("/api/sessions/delete", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id }),
+    }).catch(() => null);
+    if (res === null || !res.ok) {
+      notify("Could not delete the session.", "error");
+      return;
+    }
+    const body = await res.json().catch(() => ({}));
+    const nextActive = typeof body?.activeId === "string" ? body.activeId : activeSessionId;
+
+    if (id === activeSessionId || nextActive !== activeSessionId) {
+      activeSessionId = nextActive;
+      historyEpoch++;
+      if (typeof executionStore !== "undefined") executionStore.reset();
+      messagesEl.replaceChildren();
+      if (typeof renderPlan === "function") renderPlan(null);
+      if (typeof hidePreview === "function") hidePreview();
+      const runOverlay = document.getElementById("run-overlay");
+      if (runOverlay) runOverlay.hidden = true;
+      if (typeof setActiveNav === "function") setActiveNav("run-btn", false);
+      showWelcome();
+      await restoreHistory();
+    }
+    await refreshSessionList();
+    notify("Session deleted.", "ok");
   }
 
   async function refreshSessionList() {
@@ -586,6 +646,10 @@ if (quitStudioBtn !== null) {
     if (typeof executionStore !== "undefined") executionStore.reset();
     messagesEl.replaceChildren();
     if (typeof renderPlan === "function") renderPlan(null);
+    if (typeof hidePreview === "function") hidePreview();
+    const runOverlay = document.getElementById("run-overlay");
+    if (runOverlay) runOverlay.hidden = true;
+    if (typeof setActiveNav === "function") setActiveNav("run-btn", false);
     showWelcome();
     await restoreHistory();
     closeMobileSidebar(false);

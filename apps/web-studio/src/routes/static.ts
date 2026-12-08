@@ -31,6 +31,7 @@ const STUDIO_APP_SCRIPTS = [
   "intelligence-summary",
   "intelligence-automations",
   "palette",
+  "update",
   "boot",
 ] as const;
 

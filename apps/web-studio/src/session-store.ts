@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Dirent } from "node:fs";
-import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { SESSION_DIR, SESSION_FILE, summarizeSession } from "./session-log.js";
@@ -76,6 +76,31 @@ export async function sessionExists(sandboxRoot: string, id: string): Promise<bo
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
     throw error;
   }
+}
+
+/**
+ * Delete a session's log and its isolated workspace. The default session keeps
+ * its workspace (the base sandbox root is shared) and only its log is removed;
+ * callers treat a missing default log as a fresh session.
+ */
+export async function deleteSession(sandboxRoot: string, id: string): Promise<boolean> {
+  if (!isValidSessionId(id)) return false;
+  if (id !== DEFAULT_SESSION_ID && !(await sessionExists(sandboxRoot, id))) return false;
+
+  if (id === DEFAULT_SESSION_ID) {
+    // Keep the default log file present so the session remains listable; an
+    // empty log is the same state as a fresh session.
+    const file = sessionLogPath(sandboxRoot, id);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, "", "utf8");
+    return true;
+  }
+
+  await rm(sessionLogPath(sandboxRoot, id), { force: true });
+  // Non-default sessions own an isolated sibling workspace; remove it so a
+  // deleted session leaves no orphan preview/files behind.
+  await rm(sessionWorkspaceRoot(sandboxRoot, id), { recursive: true, force: true });
+  return true;
 }
 
 /** Read one summary; a file that disappeared between listing and reading is omitted. */

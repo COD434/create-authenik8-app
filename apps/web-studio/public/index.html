@@ -162,6 +162,14 @@
     </aside>
 
     <div class="workspace">
+      <div id="update-banner" class="update-banner" role="status" hidden>
+        <span id="update-banner-text" class="update-banner-text">Update available.</span>
+        <span class="update-banner-actions">
+          <button id="update-run" class="btn-primary update-banner-btn" type="button" hidden>Update and restart</button>
+          <button id="update-retry" class="btn-secondary update-banner-btn" type="button" hidden>Try again</button>
+          <button id="update-dismiss" class="btn-secondary update-banner-btn" type="button" hidden>Later</button>
+        </span>
+      </div>
       <header class="topbar">
         <div class="topbar-left">
           <button id="sidebar-open" class="icon-btn mobile-only" type="button" title="Open navigation" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">
@@ -245,7 +253,7 @@
                   <div class="model-control">
                     <span class="model-dot" aria-hidden="true"></span>
                     <label class="sr-only" for="model">Model</label>
-                    <select id="model" disabled><option>loading free models…</option></select>
+                    <select id="model" disabled><option>Loading models...</option></select>
                   </div>
                   <div class="mode-control" role="group" aria-label="Assistant mode" hidden>
                     <button type="button" class="mode-btn" data-mode="think" aria-pressed="false" title="Reason without tools">Think</button>
@@ -253,7 +261,12 @@
                     <button type="button" class="mode-btn is-active" data-mode="build" aria-pressed="true" title="Build with full tools">Build</button>
                     <button type="button" class="mode-btn" data-mode="debug" aria-pressed="false" title="Diagnose and fix">Debug</button>
                   </div>
-                  <span id="model-note" class="model-note">Free models</span>
+                  <span id="model-note" class="model-note">Models</span>
+                  <label class="opencode-toggle" for="use-opencode" title="Use OpenCode on this computer for chat and Build with agent">
+                    <input id="use-opencode" type="checkbox" />
+                    <span class="opencode-toggle-ui" aria-hidden="true"></span>
+                    <span class="opencode-toggle-label">OpenCode</span>
+                  </label>
                 </div>
                 <div class="composer-right">
                   <span class="composer-hint">Enter to send</span>
@@ -271,11 +284,12 @@
               <div id="composer-options" class="composer-options" hidden>
                 <div class="connection-block">
                                       <div class="field-label-row">
-                    <span class="field-label">OpenCode connection</span>
+                    <span class="field-label">OpenCode</span>
                     <button id="opencode-refresh" class="ghost-mini-btn" type="button">Check</button>
                   </div>
+
                   <p id="opencode-status" class="key-status" role="status">Checking OpenCode...</p>
-                  <p class="field-note">If OpenCode is connected, the agent can build without an OpenRouter key. To connect, run <code>opencode auth login</code> in a terminal, then click Check.</p>
+                  <p class="field-note">When OpenCode is on, chat and Build with agent use OpenCode. When OpenCode is off, chat uses OpenRouter and needs an OpenRouter key. To connect OpenCode, run <code>opencode auth login</code> in a terminal, then click Check.</p>
                 </div>
                 <div class="connection-block">
                   <label class="field" for="key">
@@ -388,8 +402,8 @@
             <svg class="icon" viewBox="0 0 16 16"><path d="M9.2 1.6 4.6 9h2.9l-1 5.4L13 7.2H9.6l1.6-5.6Z"/></svg>
           </span>
           <div>
-            <h2>Build an app for you</h2>
-            <p id="agent-runtime-status">Tell it what you want. It will make the files.</p>
+            <h2>Build with agent</h2>
+            <p id="agent-runtime-status">Give one brief and let the agent build the app on its own.</p>
           </div>
         </div>
         <button id="agent-close" class="icon-btn modal-close" type="button" title="Close" aria-label="Close">
@@ -398,12 +412,13 @@
       </header>
 
       <div id="agent-form" class="modal-body">
+        <p class="run-note">Use this for a hands-off build. Describe the whole app once and the agent will work on its own. If you want to build step by step, use the chat instead.</p>
         <label class="field" for="agent-brief">
           <span class="field-label">What should it build?</span>
           <textarea id="agent-brief" rows="5" placeholder="Example: a booking app for a barbershop. Customers can sign up, pick a time, and see their bookings."></textarea>
         </label>
         <p class="warning">Only use this on projects you trust. The builder can run commands and read files on this computer while it works.</p>
-        <p class="run-note">No key needed if OpenCode is already signed in on this computer. If you add an OpenRouter key in Connect, Studio will use it.</p>
+        <p class="run-note">No OpenRouter key needed when OpenCode is connected on this computer. Turn OpenCode off in the composer if you want to use an OpenRouter key instead.</p>
         <div class="modal-actions">
           <button id="agent-run" class="btn-primary" type="button">Start building</button>
         </div>
@@ -1079,6 +1094,7 @@
 <script src="/studio/app-intelligence-summary.js"></script>
 <script src="/studio/app-intelligence-automations.js"></script>
 <script src="/studio/app-palette.js"></script>
+<script src="/studio/app-update.js"></script>
 <script src="/studio/app-boot.js"></script>
 </body>
 </html>

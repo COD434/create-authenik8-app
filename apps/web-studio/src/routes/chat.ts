@@ -1,3 +1,8 @@
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import { homedir } from "node:os";
+
 import { assembleToolCalls, type ModelsGateway, type ToolCallDelta } from "@authenik8/models";
 import { CANON_BUILD_PROMPT } from "@authenik8/engineering-canon";
 import { z } from "zod";
@@ -17,6 +22,7 @@ import {
   type LegacyChatAdapterState,
 } from "../execution-events.js";
 import { abortOnDisconnect, apiKeyFrom, parseJsonBody, readBody, sendJson, sseEvent } from "../http.js";
+import { resolveOpenCodePath } from "../opencode-path.js";
 import { parsePlanArgs } from "../plan.js";
 import { buildRuntimeContext } from "../runtime-context.js";
 import type { Runner } from "../runner.js";
@@ -46,14 +52,16 @@ const CHAT_MODES = ["think", "plan", "build", "debug"] as const;
 export type ChatMode = (typeof CHAT_MODES)[number];
 
 const chatBodySchema = z.object({
-  model: z.string().min(1).max(120),
+  model: z.string().min(1).max(200),
   message: z.string().min(1).max(32_000),
   mode: z.enum(CHAT_MODES).optional().default("build"),
+  provider: z.enum(["openrouter", "opencode"]).optional(),
 });
 
 const regenerateBodySchema = z.object({
-  model: z.string().min(1).max(120),
+  model: z.string().min(1).max(200),
   mode: z.enum(CHAT_MODES).optional().default("build"),
+  provider: z.enum(["openrouter", "opencode"]).optional(),
 });
 
 /**
@@ -493,15 +501,10 @@ async function runGeneration(context: GenerationContext, model: string): Promise
  */
 async function readChatRequest(
   ctx: RouteContext,
-): Promise<{ key: string; model: string; message: string; mode: ChatMode } | null> {
+): Promise<{ key: string; model: string; message: string; mode: ChatMode; provider: "openrouter" | "opencode" } | null> {
   const { req, res, session } = ctx;
   if (session.chatBusy || session.agentBusy) {
     sendJson(res, 409, { error: "Another build is already in progress" });
-    return null;
-  }
-  const key = apiKeyFrom(req);
-  if (key === null) {
-    sendJson(res, 401, { error: "Missing X-OpenRouter-Key header" });
     return null;
   }
   const body = await readBody(req);
@@ -519,20 +522,27 @@ async function readChatRequest(
     sendJson(res, 400, { error: parsed.error.issues[0]?.message ?? "Invalid request" });
     return null;
   }
-  return { key, model: parsed.data.model, message: parsed.data.message, mode: parsed.data.mode };
+  const useOpenCode = req.headers["x-use-opencode"] === "1" || parsed.data.provider === "opencode";
+  const key = apiKeyFrom(req);
+  if (key === null && !useOpenCode) {
+    sendJson(res, 401, { error: "Missing X-OpenRouter-Key header" });
+    return null;
+  }
+  return {
+    key: key ?? "",
+    model: parsed.data.model,
+    message: parsed.data.message,
+    mode: parsed.data.mode,
+    provider: useOpenCode ? "opencode" : "openrouter",
+  };
 }
 
 async function readRegenerateRequest(
   ctx: RouteContext,
-): Promise<{ key: string; model: string; mode: ChatMode } | null> {
+): Promise<{ key: string; model: string; mode: ChatMode; provider: "openrouter" | "opencode" } | null> {
   const { req, res, session } = ctx;
   if (session.chatBusy || session.agentBusy) {
     sendJson(res, 409, { error: "Another build is already in progress" });
-    return null;
-  }
-  const key = apiKeyFrom(req);
-  if (key === null) {
-    sendJson(res, 401, { error: "Missing X-OpenRouter-Key header" });
     return null;
   }
   const body = await readBody(req);
@@ -550,7 +560,13 @@ async function readRegenerateRequest(
     sendJson(res, 400, { error: parsed.error.issues[0]?.message ?? "Invalid request" });
     return null;
   }
-  return { key, model: parsed.data.model, mode: parsed.data.mode };
+  const useOpenCode = req.headers["x-use-opencode"] === "1" || parsed.data.provider === "opencode";
+  const key = apiKeyFrom(req);
+  if (key === null && !useOpenCode) {
+    sendJson(res, 401, { error: "Missing X-OpenRouter-Key header" });
+    return null;
+  }
+  return { key: key ?? "", model: parsed.data.model, mode: parsed.data.mode, provider: useOpenCode ? "opencode" : "openrouter" };
 }
 
 /** Commit the user turn before streaming so history stays replayable. */
@@ -609,27 +625,171 @@ async function runGenerationWithFallback(
  * One streaming build turn: commit the user message, then run the model/tool
  * loop until the assistant answers, the budget ends, or the client leaves.
  */
-type ResolvedChatRequest = { key: string; model: string; mode: ChatMode; log: SessionLog; turnStart: number };
+type ResolvedChatRequest = { key: string; model: string; mode: ChatMode; provider: "openrouter" | "opencode"; log: SessionLog; turnStart: number; message: string };
 
 async function resolveRegenerateRequest(ctx: RouteContext): Promise<ResolvedChatRequest | "handled"> {
   const regen = await readRegenerateRequest(ctx);
   if (regen === null) return "handled";
   const log = sessionLog(ctx.deps, ctx.session);
-  await log.rollbackLastTurn();
   const history = await log.history();
   const lastUser = [...history].reverse().find((m) => m.role === "user");
   if (lastUser === undefined || typeof lastUser.content !== "string" || lastUser.content.length === 0) {
     sendJson(ctx.res, 400, { error: "No user message to regenerate" });
     return "handled";
   }
-  return { key: regen.key, model: regen.model, mode: regen.mode, log, turnStart: history.length };
+  await log.rollbackLastTurn();
+  return { key: regen.key, model: regen.model, mode: regen.mode, provider: regen.provider, log, turnStart: Math.max(0, history.length - 1), message: lastUser.content };
 }
 
 async function resolveNewChatRequest(ctx: RouteContext): Promise<ResolvedChatRequest | "handled"> {
   const chatReq = await readChatRequest(ctx);
   if (chatReq === null) return "handled";
   const committed = await commitUserTurn(ctx, chatReq.message);
-  return { key: chatReq.key, model: chatReq.model, mode: chatReq.mode, log: committed.log, turnStart: committed.turnStart };
+  return { key: chatReq.key, model: chatReq.model, mode: chatReq.mode, provider: chatReq.provider, log: committed.log, turnStart: committed.turnStart, message: chatReq.message };
+}
+
+async function runOpenCodeChat(opts: {
+  model: string;
+  message: string;
+  mode: ChatMode;
+  workspaceRoot: string;
+  signal: AbortSignal;
+  studio: StudioEmitter;
+  log: SessionLog;
+}): Promise<void> {
+  const command = resolveOpenCodePath(process.env, homedir(), process.platform) ?? process.env.OPENCODE_PATH?.trim() ?? "opencode";
+  // spawn() fails with ENOENT when cwd does not exist; a fresh session workspace
+  // may not have been created yet, which would look like "OpenCode not found".
+  await mkdir(opts.workspaceRoot, { recursive: true });
+  const preamble = MODE_PREAMBLES[opts.mode];
+  const prompt = `${preamble}\n\nUser request:\n${opts.message}`;
+  const modelArg = opts.model?.trim();
+  const args = ["run", "--format", "json"];
+  if (modelArg && !modelArg.startsWith("openrouter/")) args.push("--model", modelArg);
+  args.push("--", prompt);
+
+  await new Promise<void>((resolve) => {
+    const child = spawn(command, args, {
+      cwd: opts.workspaceRoot,
+      env: { ...process.env },
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+    });
+
+    let finished = false;
+    let text = "";
+    let errText = "";
+    let lineBuf = "";
+    const finish = (error?: string) => {
+      if (finished) return;
+      finished = true;
+      if (error && !opts.signal.aborted) {
+        opts.studio.emitLegacy({ error });
+      } else {
+        opts.studio.emitLegacy({ done: true });
+      }
+      resolve();
+    };
+
+    const onAbort = () => {
+      try { child.kill(); } catch { /* ignore */ }
+      finish();
+    };
+    if (opts.signal.aborted) onAbort();
+    else opts.signal.addEventListener("abort", onAbort, { once: true });
+
+    const handleEvent = (event: any) => {
+      if (!event || typeof event !== "object") return;
+      if (event.type === "text" && typeof event.part?.text === "string") {
+        const delta = event.part.text;
+        if (delta.length > 0) {
+          text += delta;
+          opts.studio.emitLegacy({ delta });
+        }
+        return;
+      }
+      if (event.type === "tool_use") {
+        const part = event.part ?? {};
+        const id = String(part.callID ?? part.id ?? `tool_${Date.now()}`);
+        const name = String(part.tool ?? part.name ?? "tool");
+        const argsObj = part.state?.input ?? part.input ?? {};
+        const status = part.state?.status;
+        const output = typeof part.state?.output === "string" ? part.state.output : (typeof part.output === "string" ? part.output : "");
+        const ok = status !== "error" && part.isError !== true;
+        // OpenCode may emit a completed tool in one event.
+        opts.studio.emitLegacy({ tool: { phase: "start", id, name, arguments: JSON.stringify(argsObj) } });
+        if (status === "completed" || status === "error" || output) {
+          opts.studio.emitLegacy({ tool: { phase: "end", id, name, ok, summary: output.split(/\r?\n/)[0]?.slice(0, 200) ?? "" } });
+        }
+        return;
+      }
+      if (event.type === "tool_result") {
+        const part = event.part ?? {};
+        const id = String(part.callID ?? part.id ?? `tool_${Date.now()}`);
+        const name = String(part.tool ?? part.name ?? "tool");
+        const output = typeof part.state?.output === "string" ? part.state.output : (typeof part.output === "string" ? part.output : "");
+        const ok = part.state?.status !== "error" && part.isError !== true;
+        opts.studio.emitLegacy({ tool: { phase: "end", id, name, ok, summary: output.split(/\r?\n/)[0]?.slice(0, 200) ?? "" } });
+        return;
+      }
+      if (event.type === "retry" && typeof event.error?.message === "string") {
+        opts.studio.emitLegacy({ note: `OpenCode: ${event.error.message}` });
+      }
+    };
+
+    const handleLine = (line: string) => {
+      const trimmed = line.trim();
+      if (!trimmed) return;
+      try {
+        handleEvent(JSON.parse(trimmed));
+      } catch {
+        // Not JSON; ignore.
+      }
+    };
+
+    child.stdout.on("data", (chunk: Buffer) => {
+      lineBuf += chunk.toString("utf8");
+      let idx;
+      while ((idx = lineBuf.indexOf("\n")) !== -1) {
+        const line = lineBuf.slice(0, idx);
+        lineBuf = lineBuf.slice(idx + 1);
+        handleLine(line);
+      }
+    });
+    child.stderr.on("data", (chunk: Buffer) => {
+      errText += chunk.toString("utf8");
+      if (errText.length > 8000) errText = errText.slice(-8000);
+    });
+    child.on("error", (error) => {
+      const msg = error instanceof Error ? error.message : String(error);
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "ENOENT") {
+        // spawn() reports ENOENT for a missing command or a missing cwd.
+        // The workspace dir is created above, so a missing command is the
+        // remaining case; keep the message specific.
+        finish(!existsSync(command)
+          ? "OpenCode was not found on this machine. Install OpenCode or set OPENCODE_PATH, then restart Studio."
+          : `Could not start OpenCode (${msg}).`);
+        return;
+      }
+      finish(msg);
+    });
+    child.on("close", (code) => {
+      opts.signal.removeEventListener("abort", onAbort);
+      void (async () => {
+        if (lineBuf.trim()) handleLine(lineBuf);
+        if (text.trim().length > 0) {
+          await opts.log.append({ role: "assistant", content: text });
+        }
+        if (code === 0 || opts.signal.aborted) {
+          finish();
+        } else {
+          const tail = errText.trim().split(/\r?\n/).slice(-4).join(" ");
+          finish(tail || `OpenCode exited with code ${code ?? "unknown"}.`);
+        }
+      })();
+    });
+  });
 }
 
 function createStudioEmitter(res: import("node:http").ServerResponse): StudioEmitter {
@@ -663,21 +823,34 @@ export async function handleChatRoute(ctx: RouteContext): Promise<boolean> {
   const studio = createStudioEmitter(res);
 
   try {
-    const generation: GenerationContext = {
-      deps,
-      gateway: deps.gatewayFor(resolved.key),
-      leases,
-      log: resolved.log,
-      maxToolRounds,
-      mode: resolved.mode,
-      res,
-      runner,
-      signal: abort.signal,
-      compaction: { last: "" },
-      studio,
-      workspaceRoot: ctx.workspaceRoot,
-    };
-    await runGenerationWithFallback(generation, resolved.log, resolved.turnStart, resolved.model, abort.signal);
+    if (resolved.provider === "opencode") {
+      studio.emitLegacy({ round: 1 });
+      await runOpenCodeChat({
+        model: resolved.model,
+        message: resolved.message,
+        mode: resolved.mode,
+        workspaceRoot: ctx.workspaceRoot,
+        signal: abort.signal,
+        studio,
+        log: resolved.log,
+      });
+    } else {
+      const generation: GenerationContext = {
+        deps,
+        gateway: deps.gatewayFor(resolved.key),
+        leases,
+        log: resolved.log,
+        maxToolRounds,
+        mode: resolved.mode,
+        res,
+        runner,
+        signal: abort.signal,
+        compaction: { last: "" },
+        studio,
+        workspaceRoot: ctx.workspaceRoot,
+      };
+      await runGenerationWithFallback(generation, resolved.log, resolved.turnStart, resolved.model, abort.signal);
+    }
   } catch (error) {
     // ModelsError messages are key-safe by contract in the models package.
     const message = error instanceof Error ? error.message : "stream failed";

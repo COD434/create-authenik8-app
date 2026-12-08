@@ -30,6 +30,9 @@ Set environment = shell.Environment("PROCESS")
 environment("SANDBOX_DIR") = sandboxDir
 environment("PORT") = "4870"
 environment("AUTHENIK8_STOP_FILE") = stopFile
+' Auto-update marker (ADR-0011): only an installed build carries update.json,
+' and the server enables its update routes only when this is set.
+environment("AUTHENIK8_UPDATE_MANIFEST") = files.BuildPath(installDir, "update.json")
 
 shell.CurrentDirectory = installDir
 command = Chr(34) & nodeExe & Chr(34) & " " & Chr(34) & entryPoint & Chr(34)

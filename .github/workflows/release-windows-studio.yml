@@ -25,6 +25,9 @@ jobs:
           npm run build
           npm test
       - name: Stage portable application and Node runtime
+        env:
+          # Same tag the installer records, so update.json matches AppVersion.
+          APP_VERSION: ${{ github.ref_name }}
         run: node scripts/package-windows-studio.mjs
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress

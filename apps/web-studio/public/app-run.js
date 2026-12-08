@@ -160,25 +160,46 @@ function waitForChatIdle(timeoutMs = 4000) {
 
 async function startNewSession() {
   closeMobileSidebar(false);
+  if (typeof agentRunning !== "undefined" && agentRunning) {
+    notify("Wait for the agent to finish before starting a new session.", "error");
+    return;
+  }
+  if (typeof templateBusy !== "undefined" && templateBusy) {
+    notify("Wait for the project to finish generating before starting a new session.", "error");
+    return;
+  }
   historyEpoch++; // a restore already in flight must not repaint this state
   if (chatRunning) abortChat();
   await waitForChatIdle();
-  // An empty conversation is already the new-chat state; creating a file for
-  // every extra click would fill the sidebar with identical empty sessions.
   const hasActivity = typeof executionStore !== "undefined" && executionStore.list().length > 0;
-  if (hasActivity) {
-    const created = await fetch("/api/sessions", { method: "POST" }).catch(() => null);
-    if (created === null || !created.ok) {
-      notify("Could not start a new session.", "error");
-      return;
-    }
-    const body = await created.json().catch(() => null);
-    if (body && typeof body.id === "string") activeSessionId = body.id;
+  const onDefault = activeSessionId === "default";
+  // A fresh default session with no activity is already clean.
+  if (!hasActivity && onDefault) {
+    clearDraft();
+    promptEl.value = "";
+    promptEl.style.height = "auto";
+    showWelcome();
+    hidePreview();
+    runOverlay.hidden = true;
+    setActiveNav("run-btn", false);
+    if (typeof window.refreshSessionList === "function") void window.refreshSessionList();
+    return;
   }
+  const created = await fetch("/api/sessions", { method: "POST" }).catch(() => null);
+  if (created === null || !created.ok) {
+    notify("Could not start a new session.", "error");
+    return;
+  }
+  const body = await created.json().catch(() => null);
+  if (body && typeof body.id === "string") activeSessionId = body.id;
+  else activeSessionId = "default";
   clearDraft();
   promptEl.value = "";
   promptEl.style.height = "auto";
   if (typeof executionStore !== "undefined") executionStore.reset();
+  hidePreview();
+  runOverlay.hidden = true;
+  setActiveNav("run-btn", false);
   showWelcome(); // the greeting IS the new-chat state
   if (typeof window.refreshSessionList === "function") void window.refreshSessionList();
 }
@@ -470,13 +491,16 @@ function finalizeChatRun(ctx, error) {
   else if (!ctx.finished && ctx.outcome === "ok") addMessage("system", "Response ended before completion. You can regenerate to try again.");
 }
 
-async function executeChatRequest({ endpoint, body, key, model }) {
-  chatRunning = true; chatController = new AbortController(); syncChatControls(); setWorkspaceStatus("Generating", "live");
+async function executeChatRequest({ endpoint, body, key, model, useOpenCode }) {
+  chatRunning = true; chatController = new AbortController(); syncChatControls(); setWorkspaceStatus(useOpenCode ? "Generating with OpenCode" : "Generating", "live");
   closeComposerOptions(); historyEpoch++;
   const ctx = createChatRunCtx({ endpoint, body, key, model });
   announceStatus("Response started");
   try {
-    const res = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json", "X-OpenRouter-Key": key }, body: JSON.stringify(body), signal: chatController.signal });
+    const headers = { "content-type": "application/json" };
+    if (key) headers["X-OpenRouter-Key"] = key;
+    if (useOpenCode) headers["X-Use-OpenCode"] = "1";
+    const res = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify(body), signal: chatController.signal });
     if (!res.ok) { const resBody = await res.json().catch(() => ({ error: res.statusText })); throw new Error(resBody.error ?? "HTTP " + res.status); }
     await readChatSseStream(res, ctx);
     finalizeChatRun(ctx, null);
@@ -500,8 +524,9 @@ composer.addEventListener("submit", async (event) => {
   const prompt = promptEl.value.trim();
   const model = modelSelect.value;
   const key = apiKey();
+  const useOpenCode = document.getElementById('use-opencode')?.checked === true;
   if (prompt.length === 0 || modelSelect.disabled) return;
-  if (key.length === 0) {
+  if (key.length === 0 && !useOpenCode) {
     askForKey();
     return;
   }
@@ -520,9 +545,10 @@ composer.addEventListener("submit", async (event) => {
   clearDraft();
   await executeChatRequest({
     endpoint: "/api/chat",
-    body: { model, message: prompt, mode: chatMode },
+    body: { model, message: prompt, mode: chatMode, ...(useOpenCode ? { provider: "opencode" } : {}) },
     key,
     model,
+    useOpenCode,
   });
 });
 
@@ -530,17 +556,19 @@ window.regenerateLastResponse = async function regenerateLastResponse() {
   if (chatRunning) return;
   const model = modelSelect.value;
   const key = apiKey();
+  const useOpenCode = document.getElementById('use-opencode')?.checked === true;
   if (modelSelect.disabled) return;
-  if (key.length === 0) {
+  if (key.length === 0 && !useOpenCode) {
     askForKey();
     return;
   }
   removeLastAssistantTurnFromUI();
   await executeChatRequest({
     endpoint: "/api/chat/regenerate",
-    body: { model, mode: chatMode },
+    body: { model, mode: chatMode, ...(useOpenCode ? { provider: "opencode" } : {}) },
     key,
     model,
+    useOpenCode,
   });
 };
 

@@ -406,32 +406,54 @@ function updateToolsVisibility() {
 }
 
 async function loadModels() {
+  if (window.__opencodeToggleReady) {
+    try { await window.__opencodeToggleReady; } catch {}
+  }
   const key = apiKey();
+  const useOpenCode = document.getElementById('use-opencode')?.checked === true;
+  const source = useOpenCode ? "opencode" : "openrouter";
+  const storageKey = `authenik8.model.${source}`;
+  const previous = modelSelect.value;
   modelSelect.disabled = true;
   syncChatControls();
   try {
-    // Zero-key browsing: the catalog is public data. A key only upgrades the
-    // request to the entitlement-aware path.
-    const headers = key.length > 0 ? { "X-OpenRouter-Key": key } : {};
-    const res = await fetch("/api/models", { headers });
-    if (!res.ok) throw new Error((await res.json()).error ?? "model discovery failed");
+    let res;
+    if (useOpenCode) {
+      res = await fetch("/api/models?source=opencode");
+    } else {
+      // Zero-key browsing: the catalog is public data. A key only upgrades the
+      // request to the entitlement-aware path.
+      const headers = key.length > 0 ? { "X-OpenRouter-Key": key } : {};
+      res = await fetch("/api/models", { headers });
+    }
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "model discovery failed");
     const body = await res.json();
     modelSelect.innerHTML = "";
     for (const model of body.models) {
       const option = document.createElement("option");
       option.value = model.id;
-      option.textContent = `${model.name} (${Math.round((model.contextLength ?? 0) / 1000)}k)`;
+      const ctx = Number(model.contextLength ?? 0);
+      option.textContent = ctx > 0 ? `${model.name} (${Math.round(ctx / 1000)}k)` : (model.name || model.id);
       option.dataset.context = String(model.contextLength ?? 0);
-      option.dataset.name = model.name;
+      option.dataset.name = model.name || model.id;
       modelSelect.appendChild(option);
     }
     if (body.models.length === 0) {
-      modelSelect.innerHTML = "<option>no free tool-capable models found</option>";
+      modelSelect.innerHTML = useOpenCode
+        ? "<option>No OpenCode models found</option>"
+        : "<option>no free tool-capable models found</option>";
     } else {
       modelSelect.disabled = false;
-      if (body.models.some((model) => model.id === "openrouter/free")) {
-        modelSelect.value = "openrouter/free";
-      }
+      let saved = null;
+      try { saved = localStorage.getItem(storageKey); } catch {}
+      const ids = new Set(body.models.map((m) => m.id));
+      const pick =
+        (saved && ids.has(saved) && saved) ||
+        (previous && ids.has(previous) && previous) ||
+        (!useOpenCode && ids.has("openrouter/free") && "openrouter/free") ||
+        body.models[0].id;
+      modelSelect.value = pick;
+      try { localStorage.setItem(storageKey, pick); } catch {}
       syncModelInfo();
     }
   } catch (error) {
@@ -447,18 +469,28 @@ function syncModelInfo() {
   if (note === null) return;
   const option = modelSelect.selectedOptions[0];
   if (option === undefined || modelSelect.disabled) {
-    note.textContent = "Free models";
+    note.textContent = "Models";
     return;
   }
+  const useOpenCode = document.getElementById('use-opencode')?.checked === true;
   const context = Number(option.dataset.context ?? "0");
+  if (useOpenCode) {
+    note.textContent = context > 0 ? `OpenCode model • ${Math.round(context / 1000)}k context` : "OpenCode model";
+    return;
+  }
   note.textContent = context > 0
-    ? `Free · ${Math.round(context / 1000)}k context`
-    : "Free · tool capable";
+    ? `Free • ${Math.round(context / 1000)}k context`
+    : "Free • tool capable";
 }
 
 keyInput.addEventListener("input", syncKeyState);
 keyInput.addEventListener("change", () => { syncKeyState(); void loadModels(); });
-modelSelect.addEventListener("change", syncModelInfo);
+modelSelect.addEventListener("change", () => {
+  syncModelInfo();
+  const useOpenCode = document.getElementById('use-opencode')?.checked === true;
+  const storageKey = `authenik8.model.${useOpenCode ? "opencode" : "openrouter"}`;
+  try { if (modelSelect.value) localStorage.setItem(storageKey, modelSelect.value); } catch {}
+});
 // Browse immediately on load, with no key anywhere in the flow.
 void loadModels();
 
